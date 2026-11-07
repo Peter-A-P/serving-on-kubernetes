@@ -113,9 +113,14 @@ is the CC BY 4.0 legal code, and the 2024 page says the data is licensed under i
   an hour that ramps from quiet to busy, and a quiet night hour (where scale-to-zero has
   something to win). The seed and the chosen windows are committed before the first
   measured run, as 09's regime schedule was sealed, so a window cannot be picked after seeing
-  which configuration it flatters. If the 2024 licence fails, the 2023 hours are used and
-  the night window becomes a stretch of the conversation trace's quietest ten minutes,
-  replayed six times.
+  which configuration it flatters. The rules (`ballast/trace/windows.py`, rules version 1,
+  2026-11-07): busiest is the hour with most arrivals; ramp is drawn by seed from the top
+  tenth of hours by last-quarter to first-quarter arrivals, among hours whose last quarter
+  runs at or above the median hourly rate (a fixed doubling was tried first and no hour of
+  the week meets it: the steepest climbs 1.9 times within itself); quiet is drawn by seed
+  from the lowest tenth of hours. The sealed file carries a digest and the trace's checksum,
+  and the replay refuses anything else. If the 2024 licence had failed, the 2023 hours would
+  have been used; it did not (section 3).
 
 ### 2.4 Cost per correct answer, decided by the 03 gate
 
