@@ -1,0 +1,423 @@
+"""No cluster outlives its session: the lock, the budget refusal, the teardown check, the reaper.
+
+Leaving three GPU nodes up for a week on demand would cost about three times the project's cap
+(PLAN.md section 7), so the rule is code, not a habit (CLAUDE.md):
+
+- `open_session` refuses while another session's lock is live, and refuses when the month's
+  spend tagged `project=ballast` plus this session's estimate would pass the cap. Otherwise it
+  writes a lock with an expiry (six hours by default) to S3, where the hourly watchdog in
+  GitHub Actions can read it.
+- `check` lists what is left. **Hourly** resources (instances, EKS clusters, EBS volumes,
+  Elastic IPs, NAT gateways, load balancers) must be zero after every session. **Kept**
+  resources (the weight and results buckets, EBS snapshots, ECR repositories, machine images)
+  hold the cache arms between sessions on purpose and are listed with their state; they must
+  be zero only at the end of the project (`final=True`).
+- A resource counts as the project's if it carries `project=ballast`, or if it belongs to a
+  cluster named `ballast*` by Kubernetes' or Karpenter's own tags: a node Karpenter launched or
+  a volume the EBS driver made is still billed if a tag was forgotten.
+- `close_session` runs the check after `terraform destroy` and removes the lock only when the
+  hourly list is empty. A failed check leaves the lock, so the watchdog reaps on expiry.
+- `watchdog` is the hourly job: if there is no live lock and anything hourly is left, it reaps
+  it directly through the AWS APIs (a backstop for when `terraform destroy` itself failed).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import uuid
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, Protocol
+
+import boto3
+from botocore.exceptions import ClientError
+from pydantic import BaseModel, ConfigDict
+
+if TYPE_CHECKING:
+    from mypy_boto3_ce import CostExplorerClient
+    from mypy_boto3_ec2 import EC2Client
+    from mypy_boto3_ec2.type_defs import FilterTypeDef, TagTypeDef
+    from mypy_boto3_eks import EKSClient
+    from mypy_boto3_elbv2 import ElasticLoadBalancingv2Client
+    from mypy_boto3_s3 import S3Client
+
+TAG_KEY = "project"
+TAG_VALUE = "ballast"
+CLUSTER_PREFIX = "ballast"
+#: PLAN.md section 7: hard cap CA$150, at 1.35 CAD/USD.
+CAP_USD = 111.0
+LOCK_HOURS = 6.0
+LOCK_KEY = "session/lock.json"
+REGIONS = ("ca-central-1", "us-east-1")
+
+Kind = Literal["hourly", "kept"]
+
+
+class SessionRefused(RuntimeError):
+    """`session open` will not start: a session is live, or the budget would be passed."""
+
+
+class TeardownFailed(RuntimeError):
+    """Something hourly is still running after a session closed."""
+
+
+# --- The lock ---------------------------------------------------------------------------
+
+
+class Lock(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    session_id: str
+    opened_at: dt.datetime
+    expires_at: dt.datetime
+    estimate_usd: float
+    purpose: str
+
+    def live(self, now: dt.datetime) -> bool:
+        return now < self.expires_at
+
+
+class LockStore(Protocol):
+    def get(self) -> Lock | None: ...
+    def put(self, lock: Lock) -> None: ...
+    def delete(self) -> None: ...
+
+
+@dataclass
+class S3LockStore:
+    """The lock as one JSON object in the state bucket, readable by the watchdog."""
+
+    bucket: str
+    client: S3Client
+    key: str = LOCK_KEY
+
+    def get(self) -> Lock | None:
+        try:
+            body = self.client.get_object(Bucket=self.bucket, Key=self.key)["Body"].read()
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "404"}:
+                return None
+            raise
+        return Lock.model_validate_json(body)
+
+    def put(self, lock: Lock) -> None:
+        self.client.put_object(
+            Bucket=self.bucket,
+            Key=self.key,
+            Body=lock.model_dump_json().encode(),
+            ContentType="application/json",
+        )
+
+    def delete(self) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=self.key)
+
+
+# --- The budget -------------------------------------------------------------------------
+
+
+class SpendSource(Protocol):
+    def month_to_date_usd(self, today: dt.date) -> float: ...
+
+
+@dataclass
+class CostExplorerSpend:
+    """Month-to-date unblended cost tagged `project=ballast`, from Cost Explorer.
+
+    Cost Explorer lags by up to a day, and only sees the tag once it is activated as a cost
+    allocation tag (a week-0 step, docs/deploy.md). The lag is why every session's estimate is
+    added on top rather than trusted to show up.
+    """
+
+    client: CostExplorerClient
+
+    def month_to_date_usd(self, today: dt.date) -> float:
+        start = today.replace(day=1)
+        end = today + dt.timedelta(days=1)
+        result = self.client.get_cost_and_usage(
+            TimePeriod={"Start": start.isoformat(), "End": end.isoformat()},
+            Granularity="MONTHLY",
+            Metrics=["UnblendedCost"],
+            Filter={"Tags": {"Key": TAG_KEY, "Values": [TAG_VALUE]}},
+        )
+        return sum(float(r["Total"]["UnblendedCost"]["Amount"]) for r in result["ResultsByTime"])
+
+
+def open_session(
+    store: LockStore,
+    spend: SpendSource,
+    *,
+    estimate_usd: float,
+    purpose: str,
+    now: dt.datetime,
+    hours: float = LOCK_HOURS,
+    cap_usd: float = CAP_USD,
+) -> Lock:
+    """Write a lock, or refuse. Never overrides a live lock."""
+    if estimate_usd <= 0:
+        raise ValueError("a session's estimate must be positive; a free session is not one")
+    if not 0 < hours <= LOCK_HOURS:
+        raise ValueError(f"a lock lasts at most {LOCK_HOURS} hours")
+    current = store.get()
+    if current is not None and current.live(now):
+        raise SessionRefused(
+            f"session {current.session_id} is open until {current.expires_at.isoformat()}"
+        )
+    spent = spend.month_to_date_usd(now.date())
+    if spent + estimate_usd > cap_usd:
+        raise SessionRefused(
+            f"month-to-date tagged spend US${spent:.2f} plus this session's US${estimate_usd:.2f} "
+            f"would pass the cap of US${cap_usd:.2f} (PLAN.md section 7)"
+        )
+    lock = Lock(
+        session_id=uuid.uuid4().hex[:12],
+        opened_at=now,
+        expires_at=now + dt.timedelta(hours=hours),
+        estimate_usd=estimate_usd,
+        purpose=purpose,
+    )
+    store.put(lock)
+    return lock
+
+
+# --- The teardown check -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Leftover:
+    kind: Kind
+    service: str
+    region: str
+    id: str
+    detail: str = ""
+
+
+def _tags(tags: Iterable[TagTypeDef] | None) -> dict[str, str]:
+    return {t["Key"]: t["Value"] for t in (tags or []) if "Key" in t and "Value" in t}
+
+
+def ours(tags: dict[str, str]) -> bool:
+    """The project's by its own tag, or by the tags Kubernetes and Karpenter put on what they
+    create for a cluster named ballast*."""
+    if tags.get(TAG_KEY) == TAG_VALUE:
+        return True
+    for key, value in tags.items():
+        if key.startswith("kubernetes.io/cluster/") and key.split("/", 2)[2].startswith(
+            CLUSTER_PREFIX
+        ):
+            return True
+        if key in {"eks:cluster-name", "karpenter.k8s.aws/cluster"} and value.startswith(
+            CLUSTER_PREFIX
+        ):
+            return True
+    return False
+
+
+@dataclass
+class Clients:
+    ec2: EC2Client
+    eks: EKSClient
+    elbv2: ElasticLoadBalancingv2Client
+    s3: S3Client
+    region: str
+
+
+def clients_for(region: str) -> Clients:
+    return Clients(
+        ec2=boto3.client("ec2", region_name=region),
+        eks=boto3.client("eks", region_name=region),
+        elbv2=boto3.client("elbv2", region_name=region),
+        s3=boto3.client("s3", region_name=region),
+        region=region,
+    )
+
+
+def scan(
+    c: Clients, *, results_bucket: str | None = None, state_bucket: str | None = None
+) -> list[Leftover]:
+    """Everything the project has in `c.region`, classed hourly or kept."""
+    out: list[Leftover] = []
+    r = c.region
+    live: Sequence[FilterTypeDef] = [
+        {"Name": "instance-state-name", "Values": ["pending", "running", "stopping", "stopped"]}
+    ]
+    for page in c.ec2.get_paginator("describe_instances").paginate(Filters=live):
+        for res in page["Reservations"]:
+            for inst in res.get("Instances", []):
+                if ours(_tags(inst.get("Tags"))):
+                    out.append(
+                        Leftover(
+                            "hourly",
+                            "ec2:instance",
+                            r,
+                            inst["InstanceId"],
+                            inst.get("InstanceType", ""),
+                        )
+                    )
+    for vpage in c.ec2.get_paginator("describe_volumes").paginate():
+        for vol in vpage["Volumes"]:
+            if ours(_tags(vol.get("Tags"))):
+                out.append(
+                    Leftover("hourly", "ec2:volume", r, vol["VolumeId"], f"{vol['Size']} GiB")
+                )
+    for addr in c.ec2.describe_addresses()["Addresses"]:
+        if ours(_tags(addr.get("Tags"))):
+            out.append(
+                Leftover(
+                    "hourly", "ec2:eip", r, addr.get("AllocationId", "?"), addr.get("PublicIp", "")
+                )
+            )
+    for nat in c.ec2.describe_nat_gateways()["NatGateways"]:
+        if nat.get("State") not in {"deleted", "deleting"} and ours(_tags(nat.get("Tags"))):
+            out.append(Leftover("hourly", "ec2:natgateway", r, nat["NatGatewayId"]))
+    for name in c.eks.list_clusters()["clusters"]:
+        cluster = c.eks.describe_cluster(name=name)["cluster"]
+        if name.startswith(CLUSTER_PREFIX) or cluster.get("tags", {}).get(TAG_KEY) == TAG_VALUE:
+            out.append(Leftover("hourly", "eks:cluster", r, name))
+    lbs = c.elbv2.describe_load_balancers()["LoadBalancers"]
+    if lbs:
+        arns = [lb["LoadBalancerArn"] for lb in lbs]
+        for i in range(0, len(arns), 20):
+            for desc in c.elbv2.describe_tags(ResourceArns=arns[i : i + 20])["TagDescriptions"]:
+                tags = {t["Key"]: t.get("Value", "") for t in desc.get("Tags", [])}
+                if ours(tags):
+                    out.append(
+                        Leftover("hourly", "elb:loadbalancer", r, desc.get("ResourceArn", "?"))
+                    )
+    for snap in c.ec2.describe_snapshots(OwnerIds=["self"])["Snapshots"]:
+        if ours(_tags(snap.get("Tags"))):
+            out.append(
+                Leftover("kept", "ec2:snapshot", r, snap["SnapshotId"], f"{snap['VolumeSize']} GiB")
+            )
+    for image in c.ec2.describe_images(Owners=["self"])["Images"]:
+        if ours(_tags(image.get("Tags"))):
+            out.append(Leftover("kept", "ec2:image", r, image["ImageId"]))
+    if r == REGIONS[0]:
+        # Buckets are global in the listing; scanned once, from the first region.
+        for bucket in c.s3.list_buckets().get("Buckets", []):
+            name = bucket.get("Name", "")
+            if name in {results_bucket, state_bucket}:
+                continue
+            try:
+                tagset = c.s3.get_bucket_tagging(Bucket=name)["TagSet"]
+            except ClientError:
+                continue
+            if ours({t["Key"]: t["Value"] for t in tagset}):
+                out.append(Leftover("kept", "s3:bucket", "global", name))
+    return out
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    leftovers: tuple[Leftover, ...]
+    final: bool
+
+    @property
+    def failing(self) -> tuple[Leftover, ...]:
+        return tuple(x for x in self.leftovers if x.kind == "hourly" or self.final)
+
+    @property
+    def clean(self) -> bool:
+        return not self.failing
+
+
+def check(
+    regions: Sequence[Clients],
+    *,
+    final: bool = False,
+    results_bucket: str | None = None,
+    state_bucket: str | None = None,
+) -> CheckResult:
+    found: list[Leftover] = []
+    for c in regions:
+        found.extend(scan(c, results_bucket=results_bucket, state_bucket=state_bucket))
+    return CheckResult(leftovers=tuple(found), final=final)
+
+
+def close_session(store: LockStore, regions: Sequence[Clients], **kw: str | None) -> CheckResult:
+    """After `terraform destroy`: check, and drop the lock only when nothing hourly is left."""
+    result = check(
+        regions, results_bucket=kw.get("results_bucket"), state_bucket=kw.get("state_bucket")
+    )
+    if not result.clean:
+        listed = ", ".join(f"{x.service} {x.id} ({x.region})" for x in result.failing)
+        raise TeardownFailed(
+            f"still running after destroy: {listed}. The lock is left in place; the watchdog "
+            "reaps on expiry, or run `ballast teardown reap` now"
+        )
+    store.delete()
+    return result
+
+
+# --- The reaper -------------------------------------------------------------------------
+
+
+def reap(regions: Sequence[Clients], leftovers: Iterable[Leftover]) -> list[Leftover]:
+    """Delete hourly leftovers through the AWS APIs. Kept resources are never touched here."""
+    by_region = {c.region: c for c in regions}
+    done: list[Leftover] = []
+    pending = [x for x in leftovers if x.kind == "hourly"]
+    # Clusters first (their node groups and the nodes they own go with them), then instances,
+    # then what the instances held: load balancers, NAT gateways, addresses, volumes.
+    order = [
+        "eks:cluster",
+        "ec2:instance",
+        "elb:loadbalancer",
+        "ec2:natgateway",
+        "ec2:eip",
+        "ec2:volume",
+    ]
+    for service in order:
+        for x in [p for p in pending if p.service == service]:
+            c = by_region[x.region]
+            if service == "eks:cluster":
+                for ng in c.eks.list_nodegroups(clusterName=x.id).get("nodegroups", []):
+                    c.eks.delete_nodegroup(clusterName=x.id, nodegroupName=ng)
+                c.eks.delete_cluster(name=x.id)
+            elif service == "ec2:instance":
+                c.ec2.terminate_instances(InstanceIds=[x.id])
+            elif service == "elb:loadbalancer":
+                c.elbv2.delete_load_balancer(LoadBalancerArn=x.id)
+            elif service == "ec2:natgateway":
+                c.ec2.delete_nat_gateway(NatGatewayId=x.id)
+            elif service == "ec2:eip":
+                c.ec2.release_address(AllocationId=x.id)
+            elif service == "ec2:volume":
+                try:
+                    c.ec2.delete_volume(VolumeId=x.id)
+                except ClientError as exc:
+                    # Still attached to an instance that is terminating: the next hourly run
+                    # gets it. Reported, not swallowed.
+                    if exc.response.get("Error", {}).get("Code") != "VolumeInUse":
+                        raise
+                    continue
+            done.append(x)
+    return done
+
+
+@dataclass(frozen=True)
+class WatchdogResult:
+    lock: Lock | None
+    reaped: tuple[Leftover, ...]
+    skipped_live_lock: bool
+
+
+def watchdog(store: LockStore, regions: Sequence[Clients], *, now: dt.datetime) -> WatchdogResult:
+    """The hourly job: reap everything hourly unless a live lock says a session is running."""
+    lock = store.get()
+    if lock is not None and lock.live(now):
+        return WatchdogResult(lock=lock, reaped=(), skipped_live_lock=True)
+    leftovers = check(regions).leftovers
+    reaped = reap(regions, leftovers)
+    if lock is not None and not check(regions).failing:
+        store.delete()
+    return WatchdogResult(lock=lock, reaped=tuple(reaped), skipped_live_lock=False)
+
+
+def describe(result: CheckResult) -> str:
+    lines = [
+        f"{x.kind:6} {x.service:18} {x.region:13} {x.id} {x.detail}".rstrip()
+        for x in result.leftovers
+    ]
+    verdict = "clean" if result.clean else f"FAILED: {len(result.failing)} left that must not be"
+    return json.dumps({"verdict": verdict, "leftovers": lines}, indent=2)

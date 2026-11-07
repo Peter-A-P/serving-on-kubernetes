@@ -34,6 +34,10 @@ dependencies = [
   # imported rather than copied so a grade here is a grade there. A tag for the same
   # reason as the gateway; v0.1.1 is the release that published the 2B and 7B results.
   "smallprint @ git+https://github.com/Peter-A-P/fraction-of-the-bill.git@v0.1.1",
+  # The session lock (S3), the budget refusal (Cost Explorer) and the teardown check and
+  # reaper (EC2, EKS, ELB). 1.x is the only line boto3 has had; a 2 would be allowed to
+  # change client construction and retry defaults.
+  "boto3>=1.35,<2",
 ]
 
 [dependency-groups]
@@ -44,6 +48,12 @@ dev = [
   "types-PyYAML>=6,<7",
   # scipy ships no inline types for scipy.stats; the stubs package is the maintained one.
   "scipy-stubs>=1.14,<2",
+  # The teardown check and the watchdog are tested against moto, a local AWS mock, so that
+  # "a resource left behind fails the check" is proved without an AWS account. 5.x is the
+  # line with the single mock_aws decorator the tests use.
+  "moto[ce,ec2,eks,elbv2,resourcegroupstaggingapi,s3]>=5,<6",
+  # Types for the boto3 clients mypy --strict checks; the same major line as boto3.
+  "boto3-stubs[ce,ec2,eks,elb,elbv2,s3]>=1.35,<2",
 ]
 
 [project.scripts]

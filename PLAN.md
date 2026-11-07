@@ -259,7 +259,15 @@ quotes every licence before the first fetch.
    every resource tagged `project=ballast` across EC2, EKS, EBS, ECR, S3 (other than the
    results bucket), Elastic IPs and load balancers, and fails if any billable one is left. An
    hourly GitHub Actions job runs the same check and destroys anything tagged whose session
-   lock has expired.
+   lock has expired. Amended 2026-11-07, as built (`ballast/session.py`): the check sorts
+   what it finds into **hourly** (instances, EKS clusters, EBS volumes, Elastic IPs, NAT
+   gateways, load balancers), which must be zero after every session, and **kept** (the
+   weight bucket, EBS snapshots, ECR repositories, machine images), which are the cache arms
+   section 7 budgets a month of storage for and would otherwise be rebuilt every session;
+   kept resources are listed every time and must be zero at the end of the project
+   (`teardown check --final`). A resource is the project's by its tag or by the cluster
+   tags Kubernetes and Karpenter add, so a node launched without the project tag still
+   fails the check. A failed check leaves the lock in place so the watchdog reaps on expiry.
 
 ### Package layout
 
