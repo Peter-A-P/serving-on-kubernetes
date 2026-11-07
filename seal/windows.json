@@ -1,0 +1,47 @@
+{
+  "rules_version": 1,
+  "source": "azure2024-code",
+  "source_sha256": "71de5c55cbc35f8f1ed0b6b7806b4cd1e9764b0058469725a6aac98023a1448f",
+  "seed": 20261107,
+  "sealed_on": "2026-11-07",
+  "hours_in_trace": 168,
+  "median_hourly_rate_per_s": 16.9213,
+  "candidates": {
+    "busiest": 1,
+    "ramp": 9,
+    "quiet": 17
+  },
+  "windows": [
+    {
+      "name": "busiest",
+      "start_us": 1715799600000000,
+      "end_us": 1715803200000000,
+      "start_utc": "2024-05-15T19:00:00Z",
+      "arrivals": 301105,
+      "mean_rate_per_s": 83.6403,
+      "first_quarter": 75392,
+      "last_quarter": 77480
+    },
+    {
+      "name": "ramp",
+      "start_us": 1715601600000000,
+      "end_us": 1715605200000000,
+      "start_utc": "2024-05-13T12:00:00Z",
+      "arrivals": 75558,
+      "mean_rate_per_s": 20.9883,
+      "first_quarter": 15493,
+      "last_quarter": 23269
+    },
+    {
+      "name": "quiet",
+      "start_us": 1715511600000000,
+      "end_us": 1715515200000000,
+      "start_utc": "2024-05-12T11:00:00Z",
+      "arrivals": 13938,
+      "mean_rate_per_s": 3.8717,
+      "first_quarter": 3019,
+      "last_quarter": 4210
+    }
+  ],
+  "digest": "3344760ef92a0842803b5b5c032f1d3314a70246f186cfe3ba157b66f3810ca9"
+}

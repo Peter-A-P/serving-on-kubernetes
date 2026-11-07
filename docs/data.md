@@ -73,6 +73,38 @@ Each arrival is kept with probability p (`ballast/trace/thin.py`); time is never
 
 The thinning factor is printed beside every number in the README.
 
+### The sealed windows
+
+Sealed on 2026-11-07 with seed 20261107 under rules version 1 (`seal/windows.json`, before
+any replay of any kind had run). The rules are in `ballast/trace/windows.py` and PLAN.md 2.3.
+
+| Window | Hour (UTC) | Arrivals | Mean rate | Candidates the seed chose from |
+|---|---|---:|---:|---:|
+| busiest | 2024-05-15 19:00 | 301,105 | 83.64/s | 1 (no draw) |
+| ramp | 2024-05-13 12:00 | 75,558 | 20.99/s | 9 |
+| quiet | 2024-05-12 11:00 | 13,938 | 3.87/s | 17 |
+
+What thinning keeps of each, at two candidate levels (seed 20261107; `ballast trace shape`;
+a computation on the trace, not a timing, so the laptop is a fine place for it):
+
+| Window | p | Kept | Share z | Gap KS | Minute-rate correlation | Peak-to-mean, original / thinned |
+|---|---:|---:|---:|---:|---:|---|
+| busiest | 0.05 | 15,087 | 0.27 | 0.44 | 0.71 | 1.13 / 1.23 |
+| busiest | 0.10 | 30,252 | 0.86 | 0.38 | 0.82 | 1.13 / 1.17 |
+| ramp | 0.05 | 3,799 | 0.35 | 0.27 | 0.86 | 1.43 / 1.42 |
+| ramp | 0.10 | 7,537 | -0.23 | 0.25 | 0.93 | 1.43 / 1.53 |
+| quiet | 0.05 | 702 | 0.20 | 0.07 | 0.69 | 1.61 / 1.71 |
+| quiet | 0.10 | 1,375 | -0.53 | 0.07 | 0.86 | 1.61 / 1.88 |
+
+How to read it. The kept share is always within one standard error of p. The gap KS
+statistics are large on the two busy hours: the code service sends requests in sub-second
+clumps, and thinning breaks those up, as the section above says it must. The minute-scale
+correlation is lowest on the busiest hour because that hour is nearly flat (peak-to-mean
+1.13), so there is little shape to follow and the thinned minute counts are mostly Poisson
+noise; it rises with p everywhere. The thinning level for the measured replays is set in
+week 2 from what three L4s serve and printed beside every number; these figures are
+recomputed for it.
+
 ## 06's test filings
 
 The requests are 06's 705 post-cutoff test filings (`Peter-A-P/smallprint-sec-extraction` on
