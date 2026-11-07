@@ -1,0 +1,104 @@
+# Data
+
+Every source this project reads, its licence quoted before the first fetch, and the checksum
+the loader refuses to go without. Nothing raw is committed: `ballast trace fetch` downloads
+into `data/trace/` (gitignored), verifies the SHA-256 pinned in `ballast/trace/fetch.py`, and
+writes a manifest beside the file.
+
+## The Azure LLM inference traces
+
+Microsoft's `AzurePublicDataset` publishes two samples of production LLM inference traffic.
+Each row is one request: `TIMESTAMP` (invocation time, UTC), `ContextTokens`,
+`GeneratedTokens`. There is no prompt text. Here the trace supplies **arrival times only**;
+what each request asks comes from 06's graded filings (below).
+
+### Licence
+
+Read on 2026-11-07. Both dataset pages say, in the same words:
+
+> The data is made available and licensed under a [CC-BY Attribution License](https://github.com/Azure/AzurePublicDataset/blob/master/LICENSE). By downloading it or using them, you agree to the terms of this license.
+
+The repository's `LICENSE` file is the Creative Commons Attribution 4.0 International legal
+code (its first line: "Attribution 4.0 International"). CC BY 4.0 permits sharing and
+adapting the material for any purpose, including published results, provided the source is
+attributed. The trace files are not redistributed here; the loader fetches them from their
+published URLs.
+
+### Attribution
+
+The pages ask that a publication cite the accompanying paper:
+
+- 2023 trace: Pratyush Patel, Esha Choukse, Chaojie Zhang, Aashaka Shah, Inigo Goiri, Saeed
+  Maleki, Ricardo Bianchini. "Splitwise: Efficient generative LLM inference using phase
+  splitting", ISCA 2024.
+- 2024 trace: Jovan Stojkovic, Chaojie Zhang, Inigo Goiri, Josep Torrellas, Esha Choukse.
+  "DynamoLLM: Designing LLM Inference Clusters for Performance and Energy Efficiency", HPCA
+  2025.
+
+### Files, as fetched on 2026-11-07
+
+| Key | Covers | Rows | Bytes | SHA-256 |
+|---|---|---:|---:|---|
+| `azure2023-code` | 2023-11-16, one hour | 8,819 | 320,117 | `54e9a6d2...b4f2277fb6` |
+| `azure2023-conv` | 2023-11-16, one hour | 19,366 | 719,188 | `2f1e5b66...ec307767b9` |
+| `azure2024-code` | 2024-05-10 to 05-16, seven days | 16,803,695 | 691,989,454 | `71de5c55...a1448f` |
+| `azure2024-conv` | 2024-05-12 to 05-18, seven days | 27,303,999 | 1,135,195,393 | `a0cc9b96...213941` |
+
+Full checksums are in `ballast/trace/fetch.py`. The 2024 files are release assets of the
+repository (`dataset-llm-2024`), not files in its tree. The 2023 timestamps carry seven
+fractional digits; the loader keeps six (microseconds). The 2024 code file parsed with zero
+rows out of order.
+
+### Which trace is replayed, and why
+
+The **2024 code service**. Its hourly rate over the week runs from 2.5 requests a second (the
+quietest hour) to 83.6 (the busiest), a ratio of 33, with a clear daily cycle. The
+conversation service runs from 21.0 to 74.8, a ratio under 4: it never goes quiet, so
+scale-to-zero has nothing to win and a scaler little to do. The question this project asks
+is about traffic that rises and falls, so the code service is the one that asks it.
+
+### Thinning: what it keeps and what it does not
+
+Each arrival is kept with probability p (`ballast/trace/thin.py`); time is never compressed.
+
+- **Kept**: the expected share of arrivals; the rate profile at the minute scale (the
+  minute-binned rate divided by p follows the original's); the timing of rises and falls.
+- **Kept exactly only for a Poisson process**: the gap distribution after rescaling by p. A
+  thinned Poisson process is Poisson at rate p times the original; the synthetic test
+  checks it (two-sample KS on rescaled gaps).
+- **Not kept**: clustering at the scale of the original gaps. Thinning any point process
+  drives it towards Poisson, so the trace's sub-second clumps are mostly broken up.
+  `ballast trace shape --p <p> --window <name>` reports the gap KS statistic beside the
+  minute-scale rate correlation for every window and thinning level used.
+
+The thinning factor is printed beside every number in the README.
+
+## 06's test filings
+
+The requests are 06's 705 post-cutoff test filings (`Peter-A-P/smallprint-sec-extraction` on
+Hugging Face), sent with 06's zero-shot prompt at temperature 0 and graded by 06's grader,
+imported from the `smallprint` package rather than copied.
+
+- Revision pinned: `6425850007fbeffa4ca8a3a8ea936a795c6b42f3`.
+- `items.jsonl` SHA-256, as the dataset's own `SHA256SUMS` gives it:
+  `13dc546b3d616ac9098c21a37ab784c9a285fb96bd5aa8e84ec0e461a13a0ed3`.
+- Splits in the file: train 5,060, validation 713, pre-cutoff test 1,396, post-cutoff test
+  705. Only the last is used; the loader refuses any other count.
+- The filings are SEC public records; the dataset's datasheet is on its page.
+
+An arrival is mapped to a filing by HMAC-SHA256 of the trace's name and the arrival's integer
+microsecond timestamp under a public, versioned key (`ballast/trace/mapping.py`), so the same
+replay sends the same filings in the same order everywhere, and a thinner replay of a window
+sends a subset of the same requests.
+
+## Models
+
+06's fine-tunes, public on Hugging Face: `Peter-A-P/smallprint-2b` (Apache-2.0 per its card;
+revision `4eb4b9307cc0d55634581c7863a723ec8812d2bc` on 2026-11-07) and
+`Peter-A-P/smallprint-7b-gptq`.
+
+16's fine-tuned form readers are public on Hugging Face as of 2026-11-07 (the
+`Peter-A-P/legible-2b-*` and `legible-4b-*` repositories, one per training set), which
+answers the week-0 question PLAN.md section 6 asked: the vision stretch has weights to serve.
+Which checkpoint, its licence and its test pages are settled when the stretch is reached; it
+is still the first thing to drop.

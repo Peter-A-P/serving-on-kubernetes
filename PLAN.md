@@ -86,8 +86,9 @@ every request to a production LLM service, the arrival time, the number of conte
 the number of generated tokens, and no prompt text. The 2023 trace (one hour each of a coding
 and a conversation service, from the Splitwise paper) is CC BY 4.0 on its own page; the 2024
 trace (a week, May 10 to 19, from the DynamoLLM paper) is under the repository's licence,
-which the repository lists as CC BY 4.0 for data, to be confirmed against the LICENSE file in
-week 0 (checked 2026-11-07; section 3).
+which the repository lists as CC BY 4.0 for data; the LICENSE file was read on 2026-11-07 and
+is the CC BY 4.0 legal code, and the 2024 page says the data is licensed under it (quoted in
+`docs/data.md`).
 
 - **Arrivals from the trace, inputs from 06.** Each arrival in the trace becomes one request,
   drawn from 06's test filings by a keyed hash of its timestamp, so the same replay sends the
@@ -100,8 +101,15 @@ week 0 (checked 2026-11-07; section 3).
   bursts; time is never compressed, because cold starts and scaling delays happen in real
   seconds and a replay at ten times speed would make every scaler look slow. The thinning
   factor is printed beside every number, and a test checks that the thinned inter-arrival
-  distribution matches the original's shape (a two-sample test on rescaled gaps).
-- **Three windows, chosen by seed before the first run.** From the 2024 week: the busiest hour,
+  distribution matches the original's shape (a two-sample test on rescaled gaps). Amended
+  2026-11-07: rescaled gaps are kept exactly only for a Poisson process. Thinning any point
+  process drives it towards Poisson, so the trace's sub-second clumps are mostly broken up;
+  what thinning keeps is the rate profile at the minute scale the scaler answers. The shape
+  report measures both (`ballast trace shape`), so the loss is a number in `docs/data.md`.
+- **Three windows, chosen by seed before the first run.** From the 2024 week of the code
+  service (decided 2026-11-07 from the hourly counts: its quietest hour runs at 2.5 requests
+  a second and its busiest at 83.6, a ratio of 33; the conversation service's are 21.0 and
+  74.8, under 4, which leaves scale-to-zero nothing to win and a scaler little to do): the busiest hour,
   an hour that ramps from quiet to busy, and a quiet night hour (where scale-to-zero has
   something to win). The seed and the chosen windows are committed before the first
   measured run, as 09's regime schedule was sealed, so a window cannot be picked after seeing
@@ -215,7 +223,7 @@ which models do not need one.
 | Source | Size | What it gives | Access and terms |
 |---|---|---|---|
 | Azure LLM inference trace 2023 (`AzurePublicDataset`, `AzureLLMInferenceDataset2023.md`) | Two one-hour CSVs (code, conversation) | Arrival time, context tokens, generated tokens per request; no prompt text | Public on GitHub; CC BY 4.0 stated on the page. Attributed in the README; not redistributed; the loader fetches and checks a checksum |
-| Azure LLM inference trace 2024 (`AzureLLMInferenceDataset2024.md`) | One week, May 10 to 19 2024, code and conversation | The same fields over a week: daily rise and fall, the night trough | Public on GitHub; the page refers to the licence accepted on download, and the repository lists CC BY 4.0 for data. Week 0: read the LICENSE file and quote it in `docs/data.md`; if it does not permit published results, use the 2023 trace only (section 2.3) |
+| Azure LLM inference trace 2024 (`AzureLLMInferenceDataset2024.md`) | One week, May 10 to 19 2024, code and conversation | The same fields over a week: daily rise and fall, the night trough | Public on GitHub; CC BY 4.0, confirmed 2026-11-07 against the repository's LICENSE file and quoted in `docs/data.md`. Downloads are release assets (code 692 MB, conversation 1.1 GB); the loader pins both checksums |
 | 06's post-cutoff test filings and the zero-shot prompt (`Peter-A-P/smallprint-sec-extraction`) | 705 filings | The requests, and the answers they are graded against | Public dataset repository with its datasheet; the filings are SEC public records |
 | 06's fine-tunes (`smallprint-2b`, `smallprint-7b-gptq`) | About 10 GB and 5 GB | The models served | Public on Hugging Face; licences as on their cards |
 | 16's form reader and test pages | Stretch | A vision model | Only if 16 has published the weights by week 0; otherwise the row says "not run" and why |
