@@ -167,6 +167,9 @@ measured replay, so the scaler is not tuned on the windows it is scored on.
   there (about US$0.35 to 0.45 spot, US$0.80 on demand). Public subnets only: no NAT gateway,
   no load balancer, because both bill by the hour whether used or not; the replay client runs
   inside the cluster.
+- **If AWS refuses the GPU quota in both regions**, the same sessions run on GKE (same L4
+  card), then on AKS (nearest card, its own baseline), before anything is simulated; the order
+  and what changes are in section 9.
 
 ### 2.8 Cold start, and the caches that shorten it
 
@@ -375,7 +378,7 @@ reproduces every number from an empty AWS account with the quotas named.
 
 | Risk | Handling |
 |---|---|
-| **GPU quota is zero** on the account for G and VT, both spot and on demand, and a request can be refused (Vertex refused three in September) | Requested in week 0 in two regions, small (16 and 8 vCPU). If both are refused: configuration C runs on CPU nodes with the mock's service time fitted to the L4's measured curve from week 2, labelled as simulated, and A and B run on a single multi-GPU machine rented elsewhere as a k3s node. The README says which happened |
+| **GPU quota is zero** on the account for G and VT, both spot and on demand, and a request can be refused (Vertex refused three in September) | Requested in week 0 in two regions, small (16 and 8 vCPU); filed 2026-11-07. **If both are refused, the cluster moves cloud, not to a simulation**, in this order: (1) **GKE on Google Cloud**: the same L4 card (G2 machines), so the week-2 single-card baseline still applies; one zonal cluster's management fee is covered by GKE's free-tier credit; nodes scale through GKE's cluster autoscaler on a spot node pool in place of Karpenter, KEDA unchanged; GPU quota also starts at zero there, so it is requested as soon as AWS refuses. (2) **AKS on Azure**: Azure offers no L4, so it runs on the nearest card it has (T4 or A10) and every Azure number is read against a single-card baseline re-measured on that card, never against the L4's; N-series quota starts at zero too. On both, a spot node gets about 30 seconds' notice rather than AWS's two minutes, which shortens what the interruption handler can drain and is stated beside the reclaim table. The Terraform's cluster and node-pool modules are the only cloud-specific parts (section 12). Only if all three refuse does configuration C run on CPU nodes with the mock's service time fitted to the L4's measured curve, labelled as simulated. The README names the cloud the numbers came from and why |
 | **RunPod cannot be a node** | Settled in the design (2.7): RunPod is for single-card development only |
 | **TensorRT-LLM does not build** for the Gemma-based 2B (support for Gemma 4 is in an unconfirmed documentation pull request; engines are tied to GPU model and version) | Timeboxed to six hours; Triton with its vLLM backend keeps a Triton row; the failure, with the error, is a candidate for `docs/rejected.md` |
 | **The trace has no prompts** | By design: arrivals from the trace, inputs from 06's graded filings, stated in the caption (2.3) |
@@ -438,7 +441,7 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 |---|---|
 | Speculative decoding and disaggregated prefill and decode | The engine table takes a new row; the replay client and grader do not change |
 | A standing public endpoint | The chart and Terraform are the endpoint; only the session rule stops it standing |
-| A second cloud (GKE or AKS) | The Terraform is one module per concern; the cluster module is the only one that is AWS-specific |
+| A second cloud (GKE or AKS) as a comparison | The Terraform is one module per concern; the cluster module is the only one that is AWS-specific. GKE and AKS are already the fallbacks if AWS refuses its GPU quota (section 9); a side-by-side comparison of clouds stays out of scope |
 | Multi-GPU and models above one card | The node pool takes an instance type; the chart takes a tensor-parallel size |
 | A Go load generator at higher rates | The record shape is the interface; any client that writes it is reportable |
 | Serving 07's or 13's models | Any OpenAI-compatible server with a grader fits the same session |
