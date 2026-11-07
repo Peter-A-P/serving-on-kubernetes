@@ -1,0 +1,91 @@
+[project]
+name = "ballast"
+version = "0.0.1"
+description = "A public production LLM traffic trace replayed in real time against small published fine-tunes on a Kubernetes cluster that scales itself and on one machine left on: cost per correct answer, user latency, cold start, spot reclaim, and whether answers change under load."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+authors = [{ name = "Peter Parker" }]
+dependencies = [
+  # Arrival times, thinning, binned rates and the bootstrap. 2.x is the current line and
+  # the one with the stable dtype and datetime64 parsing rules the trace loader relies on.
+  "numpy>=2,<3",
+  # The two-sample Kolmogorov-Smirnov test behind the thinning shape check. 1.x is the
+  # only line; a 2.0 would be allowed to change test defaults.
+  "scipy>=1.14,<2",
+  # Every record this package writes (requests, windows, manifests) is a pydantic model.
+  # 2.x is current; 3 would be a rewrite of the validation API.
+  "pydantic>=2,<3",
+  # Trace and dataset downloads, streamed, and the mock's test client. Below 1.0 because
+  # the 0.x line still changes defaults (timeouts, redirects) between minors.
+  "httpx>=0.28,<1",
+  # Command line. 0.x is the only line typer has.
+  "typer>=0.15,<1",
+  "pyyaml>=6,<7",
+  # The CPU mock server: an ASGI app and its server. Both 0.x lines change between minors
+  # (starlette moved its lifespan and routing APIs in 0.x), so they are held below 1.
+  "starlette>=0.46,<1",
+  "uvicorn>=0.34,<1",
+  # The 04 gateway: every model call goes through it as a self-hosted openai_compat
+  # provider (CLAUDE.md). A git tag, not a range, because it is not on PyPI and the ledger
+  # schema is part of the result: v1.6.0 is the release current on 2026-11-07, streaming
+  # with time to first token and the self-hosted flag both present since 0.3.
+  "boundary @ git+https://github.com/Peter-A-P/compliant-ai-gateway.git@v1.6.0",
+  # 06's package: the test filings' record type, the zero-shot prompt and the grader,
+  # imported rather than copied so a grade here is a grade there. A tag for the same
+  # reason as the gateway; v0.1.1 is the release that published the 2B and 7B results.
+  "smallprint @ git+https://github.com/Peter-A-P/fraction-of-the-bill.git@v0.1.1",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=9,<10",
+  "mypy>=1,<2",
+  "ruff>=0.13,<1",
+  "types-PyYAML>=6,<7",
+  # scipy ships no inline types for scipy.stats; the stubs package is the maintained one.
+  "scipy-stubs>=1.14,<2",
+]
+
+[project.scripts]
+ballast = "ballast.cli:main"
+
+[build-system]
+requires = ["hatchling>=1,<2"]
+build-backend = "hatchling.build"
+
+# The gateway and smallprint are git URLs, which hatchling refuses to record in metadata
+# unless told to. Deliberate: neither is published to PyPI.
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["ballast"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF"]
+ignore = [
+  "E501",
+  # ChecksumMismatch, SealBroken and RetriesOn read as the conditions they describe; an
+  # Error suffix adds nothing a reader of `raise SealBroken` needs.
+  "N818",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Typer declares a command's options as its argument defaults; that is the library's
+# interface, not the mistake B008 usually catches.
+"ballast/cli.py" = ["B008"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["ballast", "tests"]
+strict = true
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
