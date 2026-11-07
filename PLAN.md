@@ -359,9 +359,8 @@ hours and the hourly job destroys whatever is tagged and unlocked. Leaving three
 for a week on demand would cost about US$450, three times the cap, which is why the rule is
 code and not a habit.
 
-Outside the plan's CA$2,110, as 13 to 17 are: the contingency line is spent, so this draws on
-the monthly allowance directly. If the GPU node-hours run over, the order in section 6 is the
-order of what goes. Actuals go to STATUS in the planning repository next to this estimate.
+If the GPU node-hours run over, the order in section 6 is the order of what goes. Actual spend
+is recorded next to this estimate when the bills arrive, never by editing the estimate.
 
 ## 8. Handover and reuse
 
