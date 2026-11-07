@@ -1,0 +1,231 @@
+"""The open-loop replay client: each request leaves at its trace time, whatever the server does.
+
+06's client was closed-loop on purpose: it asked what one card sustains. This one asks what a
+user sees when traffic arrives on its own schedule, so it is the inverse: a request is sent
+at its scheduled offset whether or not the last one has returned, and a slow server makes
+the queue longer, never the sender slower. The test of that is in tests/test_replay.py.
+
+**Through the gateway, streamed, retries off.** Every call goes through `boundary` (04) as a
+self-hosted `openai_compat` provider, streamed so that the gateway records time to first
+token. The client refuses a gateway configuration with retries on (`refuse_retries`): a
+retried request's latency includes the retry, and a replay with retries on is measuring the
+retry policy. If a response still reports a retry, it is recorded as failed.
+
+**A failure is an answer that was not correct.** A request that errors, times out or was
+retried gets a record with `ok=False`; nothing is dropped (CLAUDE.md).
+
+**One record per request**: scheduled, sent, first token and last token, as seconds after
+the replay's start on the client's monotonic clock, plus the wall-clock start so the records
+join to Kubernetes events; status, retries, the answer text, token counts, and the replica
+that answered when the server names it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import itertools
+import time
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from typing import Protocol
+
+from boundary import ChatRequest, ChatResponse, Mode
+from boundary.config import BoundaryConfig
+from boundary.errors import ProviderError
+from pydantic import BaseModel, ConfigDict
+
+#: Connections the gateway's pool admits to one host (boundary/transport.py, POOL_LIMITS).
+#: Above this many requests in flight, a request waits for a connection inside the client,
+#: and its latency is partly the client's; the result says when that happened.
+GATEWAY_POOL = 128
+
+
+class RetriesOn(ValueError):
+    """The gateway configuration would retry; a measured replay refuses it."""
+
+
+def refuse_retries(config: BoundaryConfig) -> None:
+    if config.retry.max_attempts != 1:
+        raise RetriesOn(
+            f"retry.max_attempts is {config.retry.max_attempts}; every measured replay runs "
+            "with retries off (max_attempts: 1), see CLAUDE.md"
+        )
+
+
+class StreamCaller(Protocol):
+    """What the client needs from the gateway. `boundary.Gateway` satisfies it."""
+
+    async def achat_stream(
+        self,
+        request: ChatRequest,
+        *,
+        purpose: str,
+        run_id: str | None = ...,
+        mode: Mode = ...,
+    ) -> ChatResponse: ...
+
+
+class Scheduled(BaseModel):
+    """One request in a replay schedule."""
+
+    model_config = ConfigDict(frozen=True)
+
+    request_id: str
+    #: Seconds after the replay's start at which the request must leave.
+    offset_s: float
+    #: The trace arrival it came from, integer microseconds since the epoch (UTC).
+    arrival_us: int
+    filing_id: str
+
+
+class RequestRecord(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    request_id: str
+    filing_id: str
+    scheduled_s: float
+    sent_s: float
+    first_token_s: float | None
+    done_s: float
+    #: "ok", "http_<code>", "timeout", "error:<type>", or "retried".
+    status: str
+    ok: bool
+    retries: int
+    answer: str | None
+    input_tokens: int
+    output_tokens: int
+    replica: str | None
+    in_flight_at_send: int
+    ledger_call_uid: str | None
+
+
+class ReplayResult(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str
+    started_at_utc: str
+    timeout_s: float
+    records: tuple[RequestRecord, ...]
+    #: The latest any request left after its scheduled time, in seconds.
+    max_send_lag_s: float
+    peak_in_flight: int
+    #: True when more requests were in flight than the gateway's pool admits.
+    pool_bound: bool
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for r in self.records if not r.ok)
+
+
+def _status(response: ChatResponse) -> tuple[str, bool]:
+    if response.retries:
+        return "retried", False
+    if not response.ok:
+        return f"http_{response.status}", False
+    return "ok", True
+
+
+async def open_loop(
+    caller: StreamCaller,
+    schedule: Sequence[Scheduled],
+    build: Callable[[Scheduled], ChatRequest],
+    *,
+    run_id: str,
+    purpose: str,
+    timeout_s: float,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> ReplayResult:
+    """Send every request in `schedule` at its offset, open loop, and record each one."""
+    if timeout_s <= 0:
+        raise ValueError("timeout_s must be positive")
+    offsets = [s.offset_s for s in schedule]
+    if any(b < a for a, b in itertools.pairwise(offsets)):
+        raise ValueError("the schedule must be sorted by offset")
+
+    # Requests are built before the clock starts, so building one cannot delay sending the next.
+    built: Mapping[str, ChatRequest] = {s.request_id: build(s) for s in schedule}
+    state = {"in_flight": 0, "peak": 0}
+    max_lag = 0.0
+    started_at = dt.datetime.now(dt.UTC).isoformat(timespec="microseconds")
+    t0 = clock()
+
+    async def send(item: Scheduled, sent: float, in_flight: int) -> RequestRecord:
+        response: ChatResponse | None = None
+        status = "error"
+        try:
+            response = await asyncio.wait_for(
+                caller.achat_stream(
+                    built[item.request_id],
+                    purpose=purpose,
+                    run_id=run_id,
+                    mode=Mode.STANDARD,
+                ),
+                timeout=timeout_s,
+            )
+        except TimeoutError:
+            status = "timeout"
+        except ProviderError as exc:
+            status = f"error:{type(exc).__name__}"
+        finally:
+            state["in_flight"] -= 1
+        done = clock() - t0
+        if response is None:
+            return RequestRecord(
+                request_id=item.request_id,
+                filing_id=item.filing_id,
+                scheduled_s=item.offset_s,
+                sent_s=sent,
+                first_token_s=None,
+                done_s=done,
+                status=status,
+                ok=False,
+                retries=0,
+                answer=None,
+                input_tokens=0,
+                output_tokens=0,
+                replica=None,
+                in_flight_at_send=in_flight,
+                ledger_call_uid=None,
+            )
+        status, ok = _status(response)
+        first = sent + response.ttft_ms / 1000 if response.ttft_ms is not None else None
+        headers = {k.lower(): v for k, v in (response.headers or {}).items()}
+        return RequestRecord(
+            request_id=item.request_id,
+            filing_id=item.filing_id,
+            scheduled_s=item.offset_s,
+            sent_s=sent,
+            first_token_s=first,
+            done_s=done,
+            status=status,
+            ok=ok,
+            retries=response.retries,
+            answer=response.text,
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            replica=headers.get("x-ballast-replica"),
+            in_flight_at_send=in_flight,
+            ledger_call_uid=response.call_uid,
+        )
+
+    tasks: list[asyncio.Task[RequestRecord]] = []
+    for item in schedule:
+        delay = item.offset_s - (clock() - t0)
+        if delay > 0:
+            await sleep(delay)
+        sent = clock() - t0
+        max_lag = max(max_lag, sent - item.offset_s)
+        state["in_flight"] += 1
+        state["peak"] = max(state["peak"], state["in_flight"])
+        tasks.append(asyncio.create_task(send(item, sent, state["in_flight"])))
+    records = await asyncio.gather(*tasks)
+    return ReplayResult(
+        run_id=run_id,
+        started_at_utc=started_at,
+        timeout_s=timeout_s,
+        records=tuple(records),
+        max_send_lag_s=max_lag,
+        peak_in_flight=state["peak"],
+        pool_bound=state["peak"] > GATEWAY_POOL,
+    )
