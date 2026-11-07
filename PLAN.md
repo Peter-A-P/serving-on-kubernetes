@@ -72,7 +72,7 @@ labelled as the baseline for this project, not as a correction to 06.
 |---|---|---|
 | 06's 2B, bf16 (`Peter-A-P/smallprint-2b`, a Gemma E2B fine-tune) | Hugging Face, public since 2026-10-03 | The headline model: 06's cheapest model that matches the frontier on fields |
 | 06's 7B, GPTQ (`Peter-A-P/smallprint-7b-gptq`, an OLMo 3 7B fine-tune) | Hugging Face | The second size, to show whether the conclusions hold when the model is heavier; first to drop after the vision arm |
-| 16's Gemma 4 E2B form reader, fine-tuned | 16's checkpoints, if published by week 0 (not yet confirmed) | Stretch: a vision model, whose prompts are images and whose cold start carries a vision tower |
+| 16's Gemma 4 E2B form reader, fine-tuned | Hugging Face (`Peter-A-P/legible-2b-*`, found published 2026-11-07; which checkpoint is chosen when the stretch is reached) | Stretch: a vision model, whose prompts are images and whose cold start carries a vision tower |
 | 09's and 17's ONNX tree scorers | Their repositories and release assets | The scorer rows only |
 
 The requests are 06's own 705 post-cutoff test filings, with 06's zero-shot prompt, at
