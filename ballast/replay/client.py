@@ -29,15 +29,35 @@ import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Protocol
 
+import httpx
 from boundary import ChatRequest, ChatResponse, Mode
 from boundary.config import BoundaryConfig
 from boundary.errors import ProviderError
+from boundary.transport import Transport
 from pydantic import BaseModel, ConfigDict
 
-#: Connections the gateway's pool admits to one host (boundary/transport.py, POOL_LIMITS).
-#: Above this many requests in flight, a request waits for a connection inside the client,
-#: and its latency is partly the client's; the result says when that happened.
-GATEWAY_POOL = 128
+#: Connections the replay's gateway transport admits to one host. The gateway's own default
+#: is 128 (boundary/transport.py, POOL_LIMITS), sized for 06's closed loop of 64. An open
+#: loop against an overloaded server holds more than that in flight, and the 129th request
+#: then waits for a connection inside the client and fails with a pool timeout after ten
+#: seconds: a failure the client made, not the server. Found on the laptop 2026-11-07, where
+#: every one of 72 failures in a mock replay came at 131 or more in flight. So the replay
+#: injects a transport whose pool is far above any queue it could meet, and flags a run
+#: that reaches it anyway.
+REPLAY_POOL = 4096
+
+
+def replay_transport(config: BoundaryConfig) -> Transport:
+    """The gateway's transport with the pool widened to REPLAY_POOL and nothing else changed:
+    the same timeouts, no redirects, HTTP/1.1, no retries."""
+    t = config.defaults.timeouts
+    timeout = httpx.Timeout(connect=t.connect_s, read=t.read_s, write=t.read_s, pool=t.connect_s)
+    client = httpx.AsyncClient(
+        timeout=timeout,
+        follow_redirects=False,
+        limits=httpx.Limits(max_connections=REPLAY_POOL, max_keepalive_connections=REPLAY_POOL),
+    )
+    return Transport(t, async_client=client)
 
 
 class RetriesOn(ValueError):
@@ -109,7 +129,7 @@ class ReplayResult(BaseModel):
     #: The latest any request left after its scheduled time, in seconds.
     max_send_lag_s: float
     peak_in_flight: int
-    #: True when more requests were in flight than the gateway's pool admits.
+    #: True when as many requests were in flight as the replay transport's pool admits.
     pool_bound: bool
 
     @property
@@ -227,5 +247,5 @@ async def open_loop(
         records=tuple(records),
         max_send_lag_s=max_lag,
         peak_in_flight=state["peak"],
-        pool_bound=state["peak"] > GATEWAY_POOL,
+        pool_bound=state["peak"] >= REPLAY_POOL,
     )

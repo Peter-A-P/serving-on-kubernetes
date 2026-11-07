@@ -99,5 +99,52 @@ def mock_serve_cmd(
     uvicorn.run(mock_app_factory(), host=host, port=port, log_level="warning")
 
 
+@app.command("replay")
+def replay_cmd(
+    configuration: str = typer.Option(..., help="A, B, C or D (PLAN.md 2.6), or dev."),
+    window: str = typer.Option(..., help="A sealed window: busiest, ramp or quiet."),
+    p: float = typer.Option(..., help="Thinning probability, printed beside every number."),
+    base_url: str = typer.Option(..., help="The server's OpenAI-compatible base URL."),
+    out: Path = typer.Option(..., help="Directory for run.json, records.jsonl, result.json."),
+    seed: int = typer.Option(20261107, help="Thinning seed."),
+    served_model: str = typer.Option("smallprint-2b"),
+    timeout_s: float = typer.Option(120.0, help="A request past this is a failed answer."),
+    environment: str = typer.Option("development", help="'measured' only inside a session."),
+    limit_s: float | None = typer.Option(None, help="Development only: replay the first N s."),
+    data_dir: Path = typer.Option(Path("data")),
+    sealed: Path = typer.Option(SEALED),
+) -> None:
+    """Replay a sealed window open loop through the gateway and write one record per request."""
+    import uuid
+
+    from ballast.replay.run import replay
+
+    if environment == "measured" and limit_s is not None:
+        raise typer.BadParameter(
+            "a measured replay is the whole window; --limit-s is for development"
+        )
+    run_id = f"{configuration}-{window}-{uuid.uuid4().hex[:8]}"
+    result = replay(
+        run_id=run_id,
+        configuration=configuration,
+        window_name=window,
+        p=p,
+        seed=seed,
+        base_url=base_url,
+        served_model=served_model,
+        out_dir=out,
+        data_dir=data_dir,
+        sealed_path=sealed,
+        timeout_s=timeout_s,
+        environment=environment,
+        limit_s=limit_s,
+    )
+    typer.echo(
+        f"{run_id}: {len(result.records)} requests, {result.failed} failed, "
+        f"max send lag {result.max_send_lag_s * 1000:.1f} ms, peak in flight {result.peak_in_flight}"
+        + (" (POOL-BOUND)" if result.pool_bound else "")
+    )
+
+
 def main() -> None:
     app()
