@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1506" height="308" viewBox="0 0 1506 308" role="img" aria-label="From the scaler&#x27;s decision to the first correct answer, a cold start is logged as five intervals: node ready, image pulled, weights present, model loaded, first token; the four cache arms differ only in where the weights come from, the Hugging Face hub, S3 in the region, an EBS volume restored from a snapshot, or a machine image with the weights and the container image baked in; each arm is started at least ten times." font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#14201E"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#0E6E60"/></marker><marker id="arrow-signal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#A64C1C"/></marker><marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#5C6B67"/></marker></defs>
+<rect width="1506" height="308" fill="#FFFFFF"/>
+<text x="28" y="42" font-size="16" font-weight="700" fill="#14201E">A cold start taken apart, and the four caches that shorten it</text>
+<path d="M 308.0 96.0 L 418.0 96.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 698.0 96.0 L 808.0 96.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 948.0 126.0 L 948.0 190.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 808.0 220.0 L 698.0 220.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 418.0 220.0 L 308.0 220.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 1198.0 220.0 L 1088.0 220.0" fill="none" stroke="#14201E" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<rect x="28.0" y="66.0" width="280.0" height="60.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="168.0" y="92.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Scaler decides</text>
+<text x="168.0" y="108.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">queue above threshold</text>
+<rect x="418.0" y="66.0" width="280.0" height="60.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="558.0" y="92.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">1. Node ready</text>
+<text x="558.0" y="108.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Karpenter launches g6.xlarge</text>
+<rect x="808.0" y="66.0" width="280.0" height="60.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="948.0" y="92.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">2. Image pulled</text>
+<text x="948.0" y="108.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">CUDA and server image from ECR</text>
+<rect x="808.0" y="190.0" width="280.0" height="60.0" rx="4" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<rect x="808.0" y="190.0" width="5" height="60.0" rx="2" fill="#A64C1C"/>
+<text x="948.0" y="216.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">3. Weights present</text>
+<text x="948.0" y="232.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">the cache arm decides this</text>
+<rect x="418.0" y="190.0" width="280.0" height="60.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="558.0" y="216.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">4. Model loaded</text>
+<text x="558.0" y="232.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">weights to the L4</text>
+<rect x="28.0" y="188.0" width="280.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="28.0" y="188.0" width="5" height="64.0" rx="2" fill="#0E6E60"/>
+<text x="168.0" y="209.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">5. First correct answer</text>
+<text x="168.0" y="225.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">graded, through the gateway</text>
+<text x="168.0" y="242.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.coldstart</text>
+<path d="M 1198.0 189.0 a 140.0 7 0 0 1 280.0 0 L 1478.0 251.0 a 140.0 7 0 0 1 -280.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 1198.0 189.0 a 140.0 7 0 0 0 280.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="1338.0" y="212.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Four cache arms, one per run</text>
+<text x="1338.0" y="228.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">1 Hugging Face hub; 2 S3 in region;</text>
+<text x="1338.0" y="244.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">3 EBS snapshot; 4 baked image</text>
+<rect x="336.3" y="86.0" width="53.4" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="363.0" y="98.0" font-size="12" text-anchor="middle" fill="#14201E">scale up</text>
+<rect x="739.7" y="86.0" width="26.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="753.0" y="98.0" font-size="12" text-anchor="middle" fill="#14201E">pull</text>
+<rect x="930.7" y="148.0" width="34.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="948.0" y="160.0" font-size="12" text-anchor="middle" fill="#14201E">fetch</text>
+<rect x="737.7" y="210.0" width="30.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="753.0" y="222.0" font-size="12" text-anchor="middle" fill="#14201E">load</text>
+<rect x="344.3" y="210.0" width="37.3" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="363.0" y="222.0" font-size="12" text-anchor="middle" fill="#14201E">serve</text>
+<rect x="1118.7" y="210.0" width="48.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="1143.0" y="222.0" font-size="12" text-anchor="middle" fill="#5C6B67">weights</text>
+<rect x="28" y="272" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<text x="62" y="284" font-size="11" fill="#5C6B67">timed here</text>
+<rect x="141.9" y="272" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<text x="175.9" y="284" font-size="11" fill="#5C6B67">where the arms differ</text>
+<path d="M 315.09000000000003 280 L 343.09000000000003 280" stroke="#14201E" stroke-width="1.4" fill="none" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="351.09000000000003" y="284" font-size="11" fill="#5C6B67">one cache arm</text>
+<path d="M 447.2 279.0 a 13.0 7 0 0 1 26.0 0 L 473.2 281.0 a 13.0 7 0 0 1 -26.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 447.2 279.0 a 13.0 7 0 0 0 26.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="481.16" y="284" font-size="11" fill="#5C6B67">a cache</text>
+</svg>

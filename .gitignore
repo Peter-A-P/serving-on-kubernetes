@@ -1,0 +1,76 @@
+# Private working notes, never committed
+CLAUDE.local.md
+
+# Secrets and tokens
+.env
+.env.*
+*.key
+*.pem
+.aws/
+hf_token*
+
+# Terraform state and plans (state lives in S3; never in the repository)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+.terraform.lock.hcl.bak
+override.tf
+override.tf.json
+*_override.tf
+*.auto.tfvars
+kubeconfig*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# Data (loaders fetch and verify; nothing raw is committed). Manifests are committed.
+/data/
+data/raw/
+data/trace/
+# Run records: one row per request, too large to commit; the report publishes the summaries.
+data/runs*/
+data/sessions/
+data/coldstart/
+data/reclaim/
+
+# Models and weights (served from Hugging Face, S3 or a snapshot, never from here)
+models/
+weights/
+*.safetensors
+*.gguf
+*.onnx
+*.engine
+
+# Helm and chart build output
+deploy/helm/**/charts/
+deploy/helm/**/*.tgz
+
+# Runs and caches
+runs/
+.cache/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+
+# The built site (ballast site writes it; the workflow deploys it)
+site/out/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Claude Code session state (worktrees, local settings)
+.claude/

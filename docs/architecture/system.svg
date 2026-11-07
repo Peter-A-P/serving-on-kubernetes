@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1186" height="792" viewBox="0 0 1186 792" role="img" aria-label="A GitHub Actions session opens a lock and applies Terraform in the AWS account, building EKS with a spot GPU node pool, a small CPU pool, images, weights and snapshots, all tagged; Helm installs the model server, the queue-depth scaler and Prometheus; the replay client inside the cluster sends the trace&#x27;s thinned arrivals at their real times through the gateway to the model server; records go to the results bucket; the session closes with terraform destroy and a teardown check, and an hourly watchdog destroys anything tagged whose lock has expired." font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#14201E"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#0E6E60"/></marker><marker id="arrow-signal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#A64C1C"/></marker><marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#5C6B67"/></marker></defs>
+<rect width="1186" height="792" fill="#FFFFFF"/>
+<text x="28" y="42" font-size="16" font-weight="700" fill="#14201E">The system: a cluster that exists only while it measures</text>
+<rect x="432.0" y="176.0" width="742.0" height="458.0" rx="8" fill="#F6F8F7" stroke="#D5DCD9" stroke-width="1"/>
+<text x="444.0" y="190.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-weight="600" letter-spacing="0.08em" fill="#5C6B67">AWS, CA-CENTRAL-1 (US-EAST-1 FALLBACK), TAGGED PROJECT=BALLAST</text>
+<path d="M 318.0 122.0 L 448.0 122.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 593.0 162.0 L 593.0 314.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 318.0 354.0 L 448.0 354.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 593.0 394.0 L 593.0 437.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 738.0 470.0 L 868.0 470.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 1013.0 394.0 L 1013.0 437.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 593.0 503.0 L 593.0 554.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 738.0 122.0 L 868.0 122.0" fill="none" stroke="#14201E" stroke-width="1.4" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<path d="M 593.0 618.0 L 593.0 662.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<rect x="28.0" y="82.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="28.0" y="82.0" width="5" height="80.0" rx="2" fill="#0E6E60"/>
+<text x="173.0" y="103.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">GitHub Actions</text>
+<text x="173.0" y="119.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">session open and close;</text>
+<text x="173.0" y="135.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">hourly watchdog</text>
+<text x="173.0" y="152.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.session</text>
+<rect x="448.0" y="82.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="448.0" y="82.0" width="5" height="80.0" rx="2" fill="#0E6E60"/>
+<text x="593.0" y="103.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Terraform and Helm</text>
+<text x="593.0" y="119.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">VPC, EKS, Karpenter, ECR, S3;</text>
+<text x="593.0" y="135.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">the chart</text>
+<text x="593.0" y="152.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">deploy/terraform, deploy/helm</text>
+<rect x="28.0" y="314.0" width="290.0" height="80.0" rx="4" fill="#F2F4F3" stroke="#5C6B67" stroke-width="1.1" stroke-dasharray="5 3"/>
+<text x="173.0" y="335.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Public inputs</text>
+<text x="173.0" y="351.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Azure LLM trace; 06&#x27;s test</text>
+<text x="173.0" y="367.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">filings and fine-tunes</text>
+<text x="173.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">docs/data.md</text>
+<rect x="448.0" y="314.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<rect x="448.0" y="314.0" width="5" height="80.0" rx="2" fill="#A64C1C"/>
+<text x="593.0" y="335.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Replay client</text>
+<text x="593.0" y="351.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">open loop, thinned, real time;</text>
+<text x="593.0" y="367.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">one record per request</text>
+<text x="593.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.replay</text>
+<rect x="448.0" y="437.0" width="290.0" height="66.0" rx="4" fill="#F2F4F3" stroke="#5C6B67" stroke-width="1.1" stroke-dasharray="5 3"/>
+<text x="593.0" y="458.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Gateway</text>
+<text x="593.0" y="474.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">boundary, self-hosted provider,</text>
+<text x="593.0" y="490.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">retries off</text>
+<rect x="868.0" y="437.0" width="290.0" height="66.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="868.0" y="437.0" width="5" height="66.0" rx="2" fill="#0E6E60"/>
+<text x="1013.0" y="458.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">GPU node pool</text>
+<text x="1013.0" y="474.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">g6.xlarge spot, on-demand fallback;</text>
+<text x="1013.0" y="490.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">vLLM or Triton replicas</text>
+<rect x="868.0" y="314.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="868.0" y="314.0" width="5" height="80.0" rx="2" fill="#0E6E60"/>
+<text x="1013.0" y="335.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Scaler</text>
+<text x="1013.0" y="351.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">KEDA on the vLLM queue;</text>
+<text x="1013.0" y="367.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Karpenter adds nodes</text>
+<text x="1013.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">Prometheus</text>
+<path d="M 448.0 561.0 a 145.0 7 0 0 1 290.0 0 L 738.0 611.0 a 145.0 7 0 0 1 -290.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 448.0 561.0 a 145.0 7 0 0 0 290.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="593.0" y="586.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Results bucket</text>
+<text x="593.0" y="602.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">records, session log, prices</text>
+<rect x="868.0" y="90.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<rect x="868.0" y="90.0" width="5" height="64.0" rx="2" fill="#A64C1C"/>
+<text x="1013.0" y="111.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Teardown check</text>
+<text x="1013.0" y="127.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">zero billable tagged resources</text>
+<text x="1013.0" y="144.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast teardown check</text>
+<rect x="448.0" y="662.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="593.0" y="683.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Report and site</text>
+<text x="593.0" y="699.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">graded, priced, gated;</text>
+<text x="593.0" y="715.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">serving.peterparker.ca</text>
+<text x="593.0" y="732.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.report</text>
+<rect x="341.6" y="112.0" width="82.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="383.0" y="124.0" font-size="12" text-anchor="middle" fill="#14201E">apply, destroy</text>
+<rect x="543.6" y="228.0" width="98.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="593.0" y="240.0" font-size="12" text-anchor="middle" fill="#14201E">builds the cluster</text>
+<rect x="341.0" y="344.0" width="84.0" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="383.0" y="356.0" font-size="12" text-anchor="middle" fill="#14201E">arrivals, filings</text>
+<rect x="566.0" y="405.5" width="54.0" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="593.0" y="417.5" font-size="12" text-anchor="middle" fill="#14201E">requests</text>
+<rect x="760.0" y="460.0" width="86.0" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="803.0" y="472.0" font-size="12" text-anchor="middle" fill="#14201E">streamed calls</text>
+<rect x="968.3" y="405.5" width="89.4" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="1013.0" y="417.5" font-size="12" text-anchor="middle" fill="#14201E">replicas, nodes</text>
+<rect x="568.7" y="518.5" width="48.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="593.0" y="530.5" font-size="12" text-anchor="middle" fill="#14201E">records</text>
+<rect x="765.7" y="112.0" width="74.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="803.0" y="124.0" font-size="12" text-anchor="middle" fill="#5C6B67">after destroy</text>
+<rect x="557.0" y="630.0" width="72.0" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="593.0" y="642.0" font-size="12" text-anchor="middle" fill="#14201E">one session</text>
+<rect x="28" y="756" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<text x="62" y="768" font-size="11" fill="#5C6B67">built here</text>
+<rect x="141.9" y="756" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<text x="175.9" y="768" font-size="11" fill="#5C6B67">the measurement and its guard</text>
+<rect x="358.21000000000004" y="756" width="26" height="16" rx="3" fill="#F2F4F3" stroke="#5C6B67" stroke-dasharray="4 3"/>
+<text x="392.21000000000004" y="768" font-size="11" fill="#5C6B67">reused or public</text>
+<path d="M 504.5 763.0 a 13.0 7 0 0 1 26.0 0 L 530.5 765.0 a 13.0 7 0 0 1 -26.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 504.5 763.0 a 13.0 7 0 0 0 26.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="538.45" y="768" font-size="11" fill="#5C6B67">data at rest</text>
+<path d="M 629.13 764 L 657.13 764" stroke="#14201E" stroke-width="1.4" fill="none" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<text x="665.13" y="768" font-size="11" fill="#5C6B67">after the session</text>
+</svg>

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1186" height="572" viewBox="0 0 1186 572" role="img" aria-label="A trace window chosen by seed before any run is thinned and mapped by keyed hash to 06&#x27;s graded test filings; the same requests are replayed against four configurations; each answer is graded by 06&#x27;s grader, with a failed request counted as not correct; the billed resources over the window are priced from the dated price file; cost over correct answers gives the headline, bootstrapped over five-minute blocks; the 03 gate compares each configuration with the unloaded reference before a row is published." font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#14201E"/></marker><marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#0E6E60"/></marker><marker id="arrow-signal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#A64C1C"/></marker><marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9 z" fill="#5C6B67"/></marker></defs>
+<rect width="1186" height="572" fill="#FFFFFF"/>
+<text x="28" y="42" font-size="16" font-weight="700" fill="#14201E">How the headline is produced: one window, four configurations, a cost per correct answer</text>
+<path d="M 173.0 135.0 L 173.0 186.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 318.0 202.0 L 377.0 202.0 Q 383.0 202.0 383.0 196.0 L 383.0 104.0 Q 383.0 98.0 389.0 98.0 L 448.0 98.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 318.0 222.0 L 448.0 222.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 318.0 234.0 L 377.0 234.0 Q 383.0 234.0 383.0 240.0 L 383.0 348.0 Q 383.0 354.0 389.0 354.0 L 448.0 354.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 318.0 250.0 L 377.0 250.0 Q 383.0 250.0 383.0 256.0 L 383.0 476.0 Q 383.0 482.0 389.0 482.0 L 448.0 482.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 738.0 98.0 L 868.0 98.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 738.0 226.0 L 868.0 226.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 1013.0 130.0 L 1013.0 186.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 1013.0 266.0 L 1013.0 314.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 1013.0 394.0 L 1013.0 449.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M 28.0 68.0 a 145.0 7 0 0 1 290.0 0 L 318.0 128.0 a 145.0 7 0 0 1 -290.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 28.0 68.0 a 145.0 7 0 0 0 290.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="173.0" y="91.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Trace window, sealed by seed</text>
+<text x="173.0" y="107.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">busiest, ramp or quiet hour</text>
+<text x="173.0" y="124.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.trace.windows</text>
+<rect x="28.0" y="186.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="28.0" y="186.0" width="5" height="80.0" rx="2" fill="#0E6E60"/>
+<text x="173.0" y="207.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Thin and map</text>
+<text x="173.0" y="223.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">keep each arrival with probability p;</text>
+<text x="173.0" y="239.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">keyed hash to a test filing</text>
+<text x="173.0" y="256.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.trace</text>
+<rect x="448.0" y="66.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="593.0" y="102.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">A: one machine left on</text>
+<rect x="448.0" y="194.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="593.0" y="230.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">B: three fixed replicas</text>
+<rect x="448.0" y="322.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="448.0" y="322.0" width="5" height="64.0" rx="2" fill="#0E6E60"/>
+<text x="593.0" y="350.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">C: scaled on the queue,</text>
+<text x="593.0" y="366.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">nodes from spot</text>
+<rect x="448.0" y="450.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<rect x="448.0" y="450.0" width="5" height="64.0" rx="2" fill="#0E6E60"/>
+<text x="593.0" y="486.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">D: C with scale-to-zero</text>
+<rect x="868.0" y="66.0" width="290.0" height="64.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="1013.0" y="94.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Grade every answer</text>
+<text x="1013.0" y="110.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">06&#x27;s grader; a failure is not correct</text>
+<rect x="868.0" y="186.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
+<text x="1013.0" y="207.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Price the window</text>
+<text x="1013.0" y="223.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">billed resources by tag,</text>
+<text x="1013.0" y="239.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">dated price file</text>
+<text x="1013.0" y="256.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.cost</text>
+<rect x="868.0" y="314.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<rect x="868.0" y="314.0" width="5" height="80.0" rx="2" fill="#A64C1C"/>
+<text x="1013.0" y="335.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Cost per 1,000 correct</text>
+<text x="1013.0" y="351.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">latency and share inside target;</text>
+<text x="1013.0" y="367.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">block bootstrap</text>
+<text x="1013.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.cost.per_correct</text>
+<rect x="868.0" y="449.0" width="290.0" height="66.0" rx="4" fill="#F2F4F3" stroke="#5C6B67" stroke-width="1.1" stroke-dasharray="5 3"/>
+<text x="1013.0" y="470.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">The 03 gate</text>
+<text x="1013.0" y="486.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">each against the unloaded run,</text>
+<text x="1013.0" y="502.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">one-point margin</text>
+<rect x="149.7" y="150.5" width="46.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="173.0" y="162.5" font-size="12" text-anchor="middle" fill="#14201E">arrivals</text>
+<rect x="339.7" y="140.0" width="86.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="383.0" y="152.0" font-size="12" text-anchor="middle" fill="#14201E">same requests</text>
+<rect x="776.7" y="88.0" width="52.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="803.0" y="100.0" font-size="12" text-anchor="middle" fill="#14201E">answers</text>
+<rect x="759.7" y="216.0" width="86.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="803.0" y="228.0" font-size="12" text-anchor="middle" fill="#14201E">session record</text>
+<rect x="973.3" y="148.0" width="79.4" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="1013.0" y="160.0" font-size="12" text-anchor="middle" fill="#14201E">correct count</text>
+<rect x="963.6" y="280.0" width="98.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="1013.0" y="292.0" font-size="12" text-anchor="middle" fill="#14201E">cost over correct</text>
+<rect x="982.7" y="411.5" width="60.7" height="20.0" rx="3" fill="#FFFFFF"/>
+<text x="1013.0" y="423.5" font-size="12" text-anchor="middle" fill="#14201E">outcomes</text>
+<rect x="28" y="536" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#0E6E60" stroke-width="1.6"/>
+<text x="62" y="548" font-size="11" fill="#5C6B67">built here</text>
+<rect x="141.9" y="536" width="26" height="16" rx="3" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
+<text x="175.9" y="548" font-size="11" fill="#5C6B67">the headline</text>
+<rect x="266.58" y="536" width="26" height="16" rx="3" fill="#F2F4F3" stroke="#5C6B67" stroke-dasharray="4 3"/>
+<text x="300.58" y="548" font-size="11" fill="#5C6B67">reused</text>
+<path d="M 358.9 543.0 a 13.0 7 0 0 1 26.0 0 L 384.9 545.0 a 13.0 7 0 0 1 -26.0 0 Z" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/><path d="M 358.9 543.0 a 13.0 7 0 0 0 26.0 0" fill="none" stroke="#14201E" stroke-width="1.1"/>
+<text x="392.91999999999996" y="548" font-size="11" fill="#5C6B67">sealed input</text>
+</svg>
