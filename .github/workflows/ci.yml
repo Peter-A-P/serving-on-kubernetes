@@ -23,3 +23,14 @@ jobs:
       # No AWS, no GPU and no trace download in this job: every test runs against fixtures,
       # synthetic arrivals, httpx's mock transport or the CPU mock server.
       - run: uv run pytest
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - run: helm lint deploy/helm/ballast
+      - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-k3d.yaml
+      - run: helm template t deploy/helm/ballast --set server.engine=vllm > /dev/null

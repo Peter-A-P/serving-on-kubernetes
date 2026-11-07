@@ -1,0 +1,15 @@
+.venv
+.git
+data
+seal
+docs
+tests
+deploy
+site
+.mypy_cache
+.ruff_cache
+.pytest_cache
+**/__pycache__
+CLAUDE.local.md
+.env
+.env.*

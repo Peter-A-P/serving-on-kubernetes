@@ -1,0 +1,75 @@
+{{- $s := .Values.server -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ballast.name" . }}
+  labels: {{- include "ballast.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.scaler.enabled }}
+  replicas: {{ $s.replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "ballast.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "ballast.labels" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ $s.port | quote }}
+        prometheus.io/path: /metrics
+    spec:
+      terminationGracePeriodSeconds: {{ $s.terminationGracePeriodSeconds }}
+      {{- with $s.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $s.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ $s.image }}
+          imagePullPolicy: {{ $s.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $s.port }}
+          {{- if eq $s.engine "mock" }}
+          env:
+            - name: MOCK_MODEL
+              value: {{ $s.servedModel | quote }}
+            - name: MOCK_MAX_NUM_SEQS
+              value: {{ $s.mock.maxNumSeqs | quote }}
+            - name: MOCK_PREFILL_MS_PER_1K
+              value: {{ $s.mock.prefillMsPer1k | quote }}
+            - name: MOCK_DECODE_MS_PER_TOKEN
+              value: {{ $s.mock.decodeMsPerToken | quote }}
+            - name: MOCK_OUTPUT_TOKENS
+              value: {{ $s.mock.outputTokens | quote }}
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          {{- else if eq $s.engine "vllm" }}
+          args:
+            - --model={{ $s.vllm.model }}
+            - --served-model-name={{ $s.servedModel }}
+            - --port={{ $s.port }}
+            - --max-num-seqs={{ $s.vllm.maxNumSeqs }}
+            - --max-model-len={{ $s.vllm.maxModelLen }}
+            {{- range $s.vllm.extraArgs }}
+            - {{ . }}
+            {{- end }}
+          env:
+            - name: VLLM_BATCH_INVARIANT
+              value: {{ ternary "1" "0" $s.vllm.batchInvariant | quote }}
+          {{- else }}
+          {{- fail (printf "server.engine must be mock or vllm, got %q" $s.engine) }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 1
+          {{- with $s.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}

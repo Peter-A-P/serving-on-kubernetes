@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ballast
+description: An OpenAI-compatible model server (vLLM, or the CPU mock on k3d) behind a KEDA scaler on its queue depth.
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

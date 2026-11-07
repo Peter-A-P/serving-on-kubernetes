@@ -1,0 +1,11 @@
+# Development on k3d against the CPU mock. Nothing timed here is reported (CLAUDE.md).
+server:
+  engine: mock
+  image: ballast-mock:dev
+  mock:
+    maxNumSeqs: 2
+    prefillMsPer1k: 200
+    decodeMsPerToken: 20
+    outputTokens: 40
+scaler:
+  enabled: true

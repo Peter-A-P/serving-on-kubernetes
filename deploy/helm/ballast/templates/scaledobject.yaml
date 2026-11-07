@@ -1,0 +1,39 @@
+{{- if .Values.scaler.enabled }}
+{{- $k := .Values.scaler -}}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "ballast.name" . }}
+  labels: {{- include "ballast.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "ballast.name" . }}
+  minReplicaCount: {{ $k.minReplicas }}
+  maxReplicaCount: {{ $k.maxReplicas }}
+  pollingInterval: {{ $k.pollingInterval }}
+  cooldownPeriod: {{ $k.cooldownPeriod }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: {{ $k.scaleUpPods }}
+              periodSeconds: {{ $k.scaleUpPeriodSeconds }}
+        scaleDown:
+          stabilizationWindowSeconds: {{ $k.scaleDownStabilizationSeconds }}
+          policies:
+            - type: Pods
+              value: {{ $k.scaleDownPods }}
+              periodSeconds: {{ $k.scaleDownPeriodSeconds }}
+  triggers:
+    - type: prometheus
+      # AverageValue: the summed queue divided by the replica count is held at the threshold.
+      metricType: AverageValue
+      metadata:
+        serverAddress: {{ $k.prometheus.address }}
+        query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}"}) or vector(0)
+        threshold: {{ $k.threshold | quote }}
+        activationThreshold: {{ $k.activationThreshold | quote }}
+{{- end }}
