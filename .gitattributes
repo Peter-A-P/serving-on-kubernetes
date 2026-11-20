@@ -1,0 +1,5 @@
+# Line endings: LF in the repository and for anything a Linux runner or container executes.
+* text=auto
+*.sh text eol=lf
+*.env text eol=lf
+*.npz binary
