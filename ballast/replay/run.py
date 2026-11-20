@@ -28,6 +28,7 @@ from ballast.replay.client import (
     replay_transport,
 )
 from ballast.requests.filings import fetch_items, test_filings
+from ballast.trace import extract as trace_extract
 from ballast.trace import fetch as trace_fetch
 from ballast.trace import windows as trace_windows
 from ballast.trace.mapping import FilingSet
@@ -112,12 +113,17 @@ def replay(
     timeout_s: float,
     environment: str,
     limit_s: float | None = None,
+    arrivals_path: Path | None = None,
 ) -> ReplayResult:
     sealed = trace_windows.read(sealed_path)
     source = trace_fetch.SOURCES[sealed.source]
     sealed = trace_windows.read(sealed_path, source_sha256=source.sha256)
     window = sealed.window(window_name)
-    arrivals = trace_fetch.load(sealed.source, data_dir / "trace")
+    if arrivals_path is not None:
+        # Inside the cluster: the committed extract of the sealed windows (ballast/trace/extract).
+        arrivals = trace_extract.read(arrivals_path, sealed)
+    else:
+        arrivals = trace_fetch.load(sealed.source, data_dir / "trace")
     items = test_filings(fetch_items(data_dir / "filings"))
     by_id = {i.item.item_id: i for i in items}
     plan = schedule_mod.build(arrivals, window, p=p, seed=seed, filings=FilingSet(list(by_id)))

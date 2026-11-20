@@ -24,6 +24,7 @@ app.add_typer(mock_app, name="mock")
 
 DATA = Path("data/trace")
 SEALED = Path("seal/windows.json")
+ARRIVALS = Path("seal/arrivals.npz")
 
 
 @trace_app.command("fetch")
@@ -87,6 +88,22 @@ def windows_show_cmd(sealed: Path = typer.Option(SEALED)) -> None:
         )
 
 
+@windows_app.command("extract")
+def windows_extract_cmd(
+    data_dir: Path = typer.Option(DATA),
+    sealed: Path = typer.Option(SEALED),
+    out: Path = typer.Option(ARRIVALS, help="Written once, with a .json sidecar."),
+) -> None:
+    """Cut the sealed windows' arrivals out of the verified trace, for replays in the cluster."""
+    from ballast.trace import extract
+
+    source = trace_fetch.SOURCES[trace_windows.read(sealed).source]
+    seal = trace_windows.read(sealed, source_sha256=source.sha256)
+    arrivals = trace_fetch.load(seal.source, data_dir)
+    path = extract.write(extract.cut(arrivals, seal), seal, out)
+    typer.echo(f"{path}: {path.stat().st_size:,} bytes")
+
+
 @mock_app.command("serve")
 def mock_serve_cmd(
     host: str = typer.Option("127.0.0.1"),
@@ -114,6 +131,12 @@ def replay_cmd(
     limit_s: float | None = typer.Option(None, help="Development only: replay the first N s."),
     data_dir: Path = typer.Option(Path("data")),
     sealed: Path = typer.Option(SEALED),
+    arrivals: Path | None = typer.Option(
+        None, help="The committed extract (seal/arrivals.npz) instead of the full trace."
+    ),
+    upload: str | None = typer.Option(
+        None, help="s3://bucket/prefix to copy the run's files to when it ends."
+    ),
 ) -> None:
     """Replay a sealed window open loop through the gateway and write one record per request."""
     import uuid
@@ -139,7 +162,13 @@ def replay_cmd(
         timeout_s=timeout_s,
         environment=environment,
         limit_s=limit_s,
+        arrivals_path=arrivals,
     )
+    if upload is not None:
+        from ballast.replay.upload import upload_run
+
+        for key in upload_run(out, upload, run_id):
+            typer.echo(f"uploaded {key}")
     typer.echo(
         f"{run_id}: {len(result.records)} requests, {result.failed} failed, "
         f"max send lag {result.max_send_lag_s * 1000:.1f} ms, peak in flight {result.peak_in_flight}"

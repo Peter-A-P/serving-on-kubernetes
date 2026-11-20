@@ -105,6 +105,17 @@ noise; it rises with p everywhere. The thinning level for the measured replays i
 week 2 from what three L4s serve and printed beside every number; these figures are
 recomputed for it.
 
+### The windows' arrivals, committed
+
+A replay inside the cluster needs only the three sealed windows: 390,601 of the trace's
+16,803,695 rows. `ballast windows extract` cut them from the verified trace on 2026-11-19 into
+`seal/arrivals.npz` (2.3 MB: arrival time, context and generated tokens, nothing else), with a
+sidecar `seal/arrivals.json` holding the seal's digest, the trace's sha256 and the extract's own
+sha256. `ballast replay --arrivals seal/arrivals.npz` refuses an extract that was edited or cut
+for another seal, and the schedule builder checks each window's count against the seal again.
+A test shows that schedules from the extract and from the full trace are identical. The rows
+are the trace's own, redistributed under its CC BY 4.0 licence with the attribution above.
+
 ## 06's test filings
 
 The requests are 06's 705 post-cutoff test filings (`Peter-A-P/smallprint-sec-extraction` on

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "source": "azure2024-code",
+  "source_sha256": "71de5c55cbc35f8f1ed0b6b7806b4cd1e9764b0058469725a6aac98023a1448f",
+  "seal_digest": "3344760ef92a0842803b5b5c032f1d3314a70246f186cfe3ba157b66f3810ca9",
+  "npz_sha256": "44c955908112c45b0f3b06b75e26c994e8d66ff9fc94057437ca3a8a97c25106",
+  "windows": {
+    "busiest": 301105,
+    "ramp": 75558,
+    "quiet": 13938
+  },
+  "rows": 390601
+}
