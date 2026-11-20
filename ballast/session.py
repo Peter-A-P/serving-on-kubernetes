@@ -49,7 +49,8 @@ CLUSTER_PREFIX = "ballast"
 CAP_USD = 111.0
 LOCK_HOURS = 6.0
 LOCK_KEY = "session/lock.json"
-REGIONS = ("ca-central-1", "us-east-1")
+#: us-east-1 first since the 2026-11-19 amendment (PLAN.md 2.7); buckets are listed from it.
+REGIONS = ("us-east-1", "ca-central-1")
 
 Kind = Literal["hourly", "kept"]
 

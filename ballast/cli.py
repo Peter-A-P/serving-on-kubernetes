@@ -9,6 +9,7 @@ from pathlib import Path
 
 import typer
 
+from ballast import session as session_mod
 from ballast.trace import fetch as trace_fetch
 from ballast.trace import thin as trace_thin
 from ballast.trace import windows as trace_windows
@@ -144,6 +145,124 @@ def replay_cmd(
         f"max send lag {result.max_send_lag_s * 1000:.1f} ms, peak in flight {result.peak_in_flight}"
         + (" (POOL-BOUND)" if result.pool_bound else "")
     )
+
+
+session_app = typer.Typer(
+    no_args_is_help=True, help="The session lock and the budget refusal (ballast/session.py)."
+)
+teardown_app = typer.Typer(no_args_is_help=True, help="What is left in AWS, and the reaper.")
+app.add_typer(session_app, name="session")
+app.add_typer(teardown_app, name="teardown")
+
+
+def _env(name: str) -> str:
+    """A bucket name from the environment; set by the workflows from repository variables."""
+    import os
+
+    value = os.environ.get(name, "")
+    if not value:
+        raise typer.BadParameter(f"{name} is not set (docs/deploy.md, step 2)")
+    return value
+
+
+def _store() -> session_mod.S3LockStore:
+    import boto3
+
+    return session_mod.S3LockStore(
+        bucket=_env("BALLAST_STATE_BUCKET"), client=boto3.client("s3", region_name="us-east-1")
+    )
+
+
+def _regions() -> list[session_mod.Clients]:
+    return [session_mod.clients_for(r) for r in session_mod.REGIONS]
+
+
+def _github_output(**values: str) -> None:
+    """Hand values to later workflow steps when running in GitHub Actions."""
+    import os
+
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            for k, v in values.items():
+                fh.write(f"{k}={v}\n")
+
+
+@session_app.command("open")
+def session_open_cmd(
+    estimate_usd: float = typer.Option(..., help="What this session is expected to cost."),
+    purpose: str = typer.Option(..., help="One line, kept in the lock."),
+    hours: float = typer.Option(session_mod.LOCK_HOURS, help="Lock lifetime, at most six."),
+) -> None:
+    """Refuse if a session is live or the cap would be passed; otherwise write the lock."""
+    import boto3
+
+    spend = session_mod.CostExplorerSpend(boto3.client("ce", region_name="us-east-1"))
+    try:
+        lock = session_mod.open_session(
+            _store(),
+            spend,
+            estimate_usd=estimate_usd,
+            purpose=purpose,
+            now=dt.datetime.now(dt.UTC),
+            hours=hours,
+        )
+    except session_mod.SessionRefused as exc:
+        typer.echo(f"REFUSED: {exc}", err=True)
+        raise typer.Exit(2) from exc
+    _github_output(session_id=lock.session_id, expires_at=lock.expires_at.isoformat())
+    typer.echo(lock.model_dump_json(indent=2))
+
+
+@session_app.command("close")
+def session_close_cmd() -> None:
+    """After `terraform destroy`: run the check and drop the lock only if nothing hourly is left."""
+    try:
+        result = session_mod.close_session(
+            _store(),
+            _regions(),
+            results_bucket=_env("BALLAST_RESULTS_BUCKET"),
+            state_bucket=_env("BALLAST_STATE_BUCKET"),
+        )
+    except session_mod.TeardownFailed as exc:
+        typer.echo(f"FAILED: {exc}", err=True)
+        raise typer.Exit(1) from exc
+    typer.echo(session_mod.describe(result))
+
+
+@session_app.command("show")
+def session_show_cmd() -> None:
+    """Print the current lock, if any."""
+    lock = _store().get()
+    typer.echo(lock.model_dump_json(indent=2) if lock else "no lock")
+
+
+@teardown_app.command("check")
+def teardown_check_cmd(
+    final: bool = typer.Option(False, help="Project end: kept resources fail the check too."),
+) -> None:
+    """List every resource the project has in AWS; exit 1 if any that must not be is left."""
+    result = session_mod.check(
+        _regions(),
+        final=final,
+        results_bucket=_env("BALLAST_RESULTS_BUCKET"),
+        state_bucket=_env("BALLAST_STATE_BUCKET"),
+    )
+    typer.echo(session_mod.describe(result))
+    if not result.clean:
+        raise typer.Exit(1)
+
+
+@teardown_app.command("watchdog")
+def teardown_watchdog_cmd() -> None:
+    """The hourly job: reap everything hourly unless a live lock says a session is running."""
+    result = session_mod.watchdog(_store(), _regions(), now=dt.datetime.now(dt.UTC))
+    if result.skipped_live_lock and result.lock is not None:
+        typer.echo(f"session {result.lock.session_id} is live until {result.lock.expires_at}")
+        return
+    for x in result.reaped:
+        typer.echo(f"reaped {x.service} {x.id} ({x.region})")
+    typer.echo(f"{len(result.reaped)} reaped")
 
 
 def main() -> None:

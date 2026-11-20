@@ -33,6 +33,7 @@ helm upgrade --install karpenter oci://public.ecr.aws/karpenter/karpenter \
   --set controller.resources.requests.memory=512Mi \
   --wait
 
+# shellcheck disable=SC2016 # the single quotes name envsubst's variables on purpose
 CLUSTER="$CLUSTER" NODE_ROLE="$NODE_ROLE" envsubst '${CLUSTER} ${NODE_ROLE}' \
   < "$ROOT/deploy/eks/nodepools.yaml" | kubectl apply -f -
 

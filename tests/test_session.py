@@ -31,10 +31,18 @@ def aws(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[s.Clients]]:
         monkeypatch.setenv(k, v)
     with mock_aws():
         regions = [s.clients_for(r) for r in s.REGIONS]
-        regions[0].s3.create_bucket(
-            Bucket=STATE, CreateBucketConfiguration={"LocationConstraint": "ca-central-1"}
-        )
+        _bucket(regions[0], STATE)
         yield regions
+
+
+def _bucket(c: s.Clients, name: str) -> None:
+    """us-east-1 refuses an explicit location constraint; every other region needs one."""
+    if c.region == "us-east-1":
+        c.s3.create_bucket(Bucket=name)
+    else:
+        c.s3.create_bucket(
+            Bucket=name, CreateBucketConfiguration={"LocationConstraint": cast(Any, c.region)}
+        )
 
 
 def store(regions: list[s.Clients]) -> s.S3LockStore:
@@ -124,7 +132,7 @@ def test_a_tagged_instance_left_behind_fails(aws: list[s.Clients]) -> None:
     result = s.check(aws, state_bucket=STATE)
     assert not result.clean
     assert [(x.service, x.id, x.region) for x in result.failing] == [
-        ("ec2:instance", iid, "us-east-1")
+        ("ec2:instance", iid, aws[1].region)
     ]
 
 
@@ -141,7 +149,7 @@ def test_someone_elses_instance_is_ignored(aws: list[s.Clients]) -> None:
 def test_volumes_and_addresses_are_hourly(aws: list[s.Clients]) -> None:
     c = aws[0]
     c.ec2.create_volume(
-        AvailabilityZone="ca-central-1a",
+        AvailabilityZone=f"{c.region}a",
         Size=100,
         TagSpecifications=[{"ResourceType": "volume", "Tags": cast(Any, OURS)}],
     )
@@ -154,16 +162,13 @@ def test_volumes_and_addresses_are_hourly(aws: list[s.Clients]) -> None:
 
 def test_kept_caches_pass_a_session_check_and_fail_the_final_one(aws: list[s.Clients]) -> None:
     c = aws[0]
-    vol = c.ec2.create_volume(AvailabilityZone="ca-central-1a", Size=20)
+    vol = c.ec2.create_volume(AvailabilityZone=f"{c.region}a", Size=20)
     c.ec2.create_snapshot(
         VolumeId=vol["VolumeId"],
         TagSpecifications=[{"ResourceType": "snapshot", "Tags": cast(Any, OURS)}],
     )
     c.ec2.delete_volume(VolumeId=vol["VolumeId"])
-    c.s3.create_bucket(
-        Bucket="ballast-weights-test",
-        CreateBucketConfiguration={"LocationConstraint": "ca-central-1"},
-    )
+    _bucket(c, "ballast-weights-test")
     c.s3.put_bucket_tagging(Bucket="ballast-weights-test", Tagging={"TagSet": cast(Any, OURS)})
     session = s.check(aws, state_bucket=STATE)
     assert session.clean
