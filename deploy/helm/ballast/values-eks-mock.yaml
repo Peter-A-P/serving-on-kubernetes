@@ -1,0 +1,22 @@
+# A CPU session on EKS against the mock, while the GPU quota is zero. It tests the session
+# machinery (Karpenter adding and removing nodes, KEDA on the queue, the replay Job, teardown)
+# on real AWS. Nothing timed here is reported (CLAUDE.md). The image is set at install time
+# to the ECR repository from deploy/terraform/kept.
+server:
+  engine: mock
+  imagePullPolicy: IfNotPresent
+  mock:
+    maxNumSeqs: 2
+    prefillMsPer1k: 200
+    decodeMsPerToken: 20
+    outputTokens: 40
+  # A request big enough that one mock fills most of a small node, so a second replica
+  # makes Karpenter add a node, which is the behaviour under test.
+  resources:
+    requests:
+      cpu: 1200m
+      memory: 512Mi
+  nodeSelector:
+    ballast.dev/pool: serve-cpu
+scaler:
+  enabled: true

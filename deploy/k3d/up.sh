@@ -6,9 +6,8 @@ set -euo pipefail
 CLUSTER=${CLUSTER:-ballast-dev}
 NS=${NS:-ballast}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-# Chart versions pinned so a re-run builds the same cluster; read from the repos 2026-11-07.
-PROMETHEUS_CHART=29.45.1
-KEDA_CHART=2.21.0
+# shellcheck source=../versions.env
+source "$ROOT/deploy/versions.env"
 
 if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
   k3d cluster create "$CLUSTER" --agents 1 --wait

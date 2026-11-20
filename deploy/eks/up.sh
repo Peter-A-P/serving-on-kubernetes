@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Everything inside a session's cluster, after `terraform apply` in deploy/terraform/session:
+# Karpenter and its node pools, Prometheus, KEDA, and the chart. Run by
+# .github/workflows/session.yml; deploy/eks/down.sh undoes it before `terraform destroy`.
+#
+#   VALUES=values-eks-mock.yaml IMAGE=<ecr>/ballast/mock:<tag> deploy/eks/up.sh
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+TF="$ROOT/deploy/terraform/session"
+NS=${NS:-ballast}
+VALUES=${VALUES:?set VALUES to a values file in deploy/helm/ballast}
+IMAGE=${IMAGE:?set IMAGE to the server image}
+# shellcheck source=../versions.env
+source "$ROOT/deploy/versions.env"
+
+CLUSTER=$(terraform -chdir="$TF" output -raw cluster_name)
+REGION=$(terraform -chdir="$TF" output -raw region)
+QUEUE=$(terraform -chdir="$TF" output -raw karpenter_queue)
+NODE_ROLE=$(terraform -chdir="$TF" output -raw karpenter_node_role)
+SYSTEM='ballast\.dev/pool=system'
+
+aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" >/dev/null
+
+# Karpenter on the system node group: it cannot run on nodes it provisions.
+helm upgrade --install karpenter oci://public.ecr.aws/karpenter/karpenter \
+  --version "$KARPENTER_CHART" --namespace kube-system \
+  --set settings.clusterName="$CLUSTER" \
+  --set settings.interruptionQueue="$QUEUE" \
+  --set replicas=1 \
+  --set nodeSelector."$SYSTEM" \
+  --set controller.resources.requests.cpu=250m \
+  --set controller.resources.requests.memory=512Mi \
+  --wait
+
+CLUSTER="$CLUSTER" NODE_ROLE="$NODE_ROLE" envsubst '${CLUSTER} ${NODE_ROLE}' \
+  < "$ROOT/deploy/eks/nodepools.yaml" | kubectl apply -f -
+
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null
+helm repo add kedacore https://kedacore.github.io/charts >/dev/null
+helm repo update >/dev/null
+
+# The same Prometheus as on k3d (deploy/k3d/up.sh), pinned to the system node.
+helm upgrade --install prometheus prometheus-community/prometheus \
+  --version "$PROMETHEUS_CHART" --namespace monitoring --create-namespace \
+  --set alertmanager.enabled=false \
+  --set prometheus-pushgateway.enabled=false \
+  --set prometheus-node-exporter.enabled=false \
+  --set kube-state-metrics.enabled=false \
+  --set server.persistentVolume.enabled=false \
+  --set server.global.scrape_interval=5s \
+  --set server.global.scrape_timeout=4s \
+  --set server.nodeSelector."$SYSTEM" \
+  --wait
+
+helm upgrade --install keda kedacore/keda \
+  --version "$KEDA_CHART" --namespace keda --create-namespace \
+  --set nodeSelector."$SYSTEM" \
+  --wait
+
+helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
+  --namespace "$NS" --create-namespace \
+  -f "$ROOT/deploy/helm/ballast/$VALUES" \
+  --set server.image="$IMAGE" \
+  --wait --timeout 20m
+
+kubectl -n "$NS" get deploy,svc,scaledobject
+kubectl get nodepools,nodeclaims,nodes -o wide

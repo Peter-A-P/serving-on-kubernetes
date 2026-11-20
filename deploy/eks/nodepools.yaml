@@ -1,0 +1,99 @@
+# Karpenter's node pools for a session. ${CLUSTER} and ${NODE_ROLE} are filled by up.sh from
+# the session Terraform's outputs.
+#
+# - serve-gpu: g6.xlarge (one L4), spot first with on-demand as the fallback (PLAN.md 2.6,
+#   configuration C). Tainted so only the server lands there. Capped at three nodes, which is
+#   the scaler's maxReplicas and what the quota request asks for.
+# - serve-cpu: small CPU nodes for the mock server, used while the GPU quota is zero. Same
+#   shape of scaling, nothing reported from it.
+#
+# The AMI is the latest AL2023 EKS image at session time (Karpenter's al2023 alias picks the
+# NVIDIA variant for a GPU instance); the session record writes down which one it was.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: serve
+spec:
+  role: ${NODE_ROLE}
+  amiSelectorTerms:
+    - alias: al2023@latest
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  # Public subnets, no NAT: nodes take a public address to pull images and weights.
+  associatePublicIPAddress: true
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        # CUDA images are large; 100 GiB gp3 for a GPU node costs about a cent an hour.
+        volumeSize: 100Gi
+        volumeType: gp3
+        deleteOnTermination: true
+  tags:
+    project: ballast
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: serve-gpu
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: serve-gpu
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 720h
+  limits:
+    cpu: "12"
+  disruption:
+    # A node goes only when no server pod is left on it; consolidating a busy GPU node would
+    # move a loaded model, which is a cold start the replay did not ask for.
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: serve-cpu
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: serve-cpu
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["t3.medium", "t3a.medium", "c5.large", "c6a.large", "m5.large"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      expireAfter: 720h
+  limits:
+    # Inside the account's 16 vCPU standard quota, with the system node's 2.
+    cpu: "8"
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s
