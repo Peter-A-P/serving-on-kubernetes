@@ -11,7 +11,7 @@ TF="$ROOT/deploy/terraform/session"
 NS=${NS:-ballast}
 VALUES=${VALUES:?set VALUES to a values file in deploy/helm/ballast}
 IMAGE=${IMAGE:?set IMAGE to the server image}
-# shellcheck source=../versions.env
+# shellcheck source=SCRIPTDIR/../versions.env
 source "$ROOT/deploy/versions.env"
 
 CLUSTER=$(terraform -chdir="$TF" output -raw cluster_name)

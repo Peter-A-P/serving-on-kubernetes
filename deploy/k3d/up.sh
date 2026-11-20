@@ -6,7 +6,7 @@ set -euo pipefail
 CLUSTER=${CLUSTER:-ballast-dev}
 NS=${NS:-ballast}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-# shellcheck source=../versions.env
+# shellcheck source=SCRIPTDIR/../versions.env
 source "$ROOT/deploy/versions.env"
 
 if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
