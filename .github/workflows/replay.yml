@@ -1,0 +1,127 @@
+# One replay inside an open session's cluster: render the replay Job from the chart, run it
+# beside the server, wait for it, and keep its files (S3 under runs/, and as a workflow
+# artifact). Refuses to run without a live session lock.
+name: replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: "A, B, C or D (PLAN.md 2.6), or dev"
+        default: dev
+      window:
+        type: choice
+        options: [quiet, ramp, busiest]
+        required: true
+      p:
+        description: "Thinning probability, printed beside every number"
+        required: true
+      environment:
+        type: choice
+        options: [development, measured]
+        default: development
+      limit_s:
+        description: "Development only: replay the first N seconds"
+        default: ""
+      values:
+        description: "Values file the session was opened with"
+        default: values-eks-mock.yaml
+
+concurrency:
+  group: replay
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    environment: aws
+    # A window is an hour, and time is never compressed (CLAUDE.md).
+    timeout-minutes: 120
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+      BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+      CONFIGURATION: ${{ inputs.configuration }}
+      WINDOW: ${{ inputs.window }}
+      P: ${{ inputs.p }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      LIMIT_S: ${{ inputs.limit_s }}
+      VALUES: ${{ inputs.values }}
+    steps:
+      - if: inputs.environment == 'measured' && inputs.limit_s != ''
+        run: |
+          echo "a measured replay is the whole window; limit_s is for development" >&2
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: Render and start the Job
+        id: job
+        run: |
+          terraform -chdir=deploy/terraform/session init -input=false \
+            -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
+          cluster=$(terraform -chdir=deploy/terraform/session output -raw cluster_name)
+          aws eks update-kubeconfig --name "$cluster" --region "$AWS_REGION" >/dev/null
+          image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          run="${CONFIGURATION,,}-${WINDOW}-${GITHUB_RUN_ID}"
+          extra=()
+          [ -n "$LIMIT_S" ] && extra+=(--set "replay.limitS=$LIMIT_S")
+          helm template ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
+            --show-only templates/replay-job.yaml \
+            --set server.image="$image" \
+            --set replay.enabled=true --set replay.runName="$run" \
+            --set replay.configuration="$CONFIGURATION" --set replay.window="$WINDOW" \
+            --set replay.p="$P" --set replay.environment="$ENVIRONMENT" \
+            --set replay.upload="s3://$BALLAST_RESULTS_BUCKET/runs" \
+            "${extra[@]}" > job.yaml
+          kubectl -n ballast apply -f job.yaml
+          echo "name=replay-$run" >> "$GITHUB_OUTPUT"
+      - name: Wait for it
+        env:
+          JOB: ${{ steps.job.outputs.name }}
+        run: |
+          ok=""
+          for _ in $(seq 1 660); do
+            state=$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.succeeded}/{.status.failed}')
+            case "$state" in
+              1/*) ok=1; break ;;
+              */1) ok=0; break ;;
+            esac
+            sleep 10
+          done
+          kubectl -n ballast logs "job/$JOB" --tail 50 || true
+          [ "$ok" = 1 ]
+      - name: Keep the files
+        if: always()
+        env:
+          JOB: ${{ steps.job.outputs.name }}
+        run: |
+          mkdir -p run
+          aws s3 cp --recursive "s3://$BALLAST_RESULTS_BUCKET/runs/" run/ --exclude '*' \
+            --include "*-${GITHUB_RUN_ID}/*" || true
+          kubectl get events -A -o json > run/events.json || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-${{ github.run_id }}
+          path: run/

@@ -79,11 +79,11 @@ jobs:
         run: |
           terraform -chdir=deploy/terraform/kept init -input=false \
             -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
-          repo=$(terraform -chdir=deploy/terraform/kept output -json repositories | jq -r .mock)
+          repo=$(terraform -chdir=deploy/terraform/kept output -json repositories | jq -r .cpu)
           tag=${GITHUB_SHA::12}
-          if ! aws ecr describe-images --repository-name ballast/mock --image-ids imageTag="$tag" >/dev/null 2>&1; then
+          if ! aws ecr describe-images --repository-name ballast/cpu --image-ids imageTag="$tag" >/dev/null 2>&1; then
             aws ecr get-login-password | docker login --username AWS --password-stdin "${repo%%/*}"
-            docker build -t "$repo:$tag" -f deploy/images/mock.Dockerfile .
+            docker build -t "$repo:$tag" -f deploy/images/cpu.Dockerfile .
             docker push "$repo:$tag"
           fi
           echo "image=$repo:$tag" >> "$GITHUB_OUTPUT"
@@ -96,7 +96,8 @@ jobs:
             -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
           start=$(date +%s)
           terraform -chdir=deploy/terraform/session apply -input=false -auto-approve \
-            -var session_id="$SESSION_ID" -var region="$AWS_REGION"
+            -var session_id="$SESSION_ID" -var region="$AWS_REGION" \
+            -var results_bucket="$BALLAST_RESULTS_BUCKET"
           echo "terraform apply took $(( $(date +%s) - start )) s"
 
       - name: Install Karpenter, Prometheus, KEDA and the chart

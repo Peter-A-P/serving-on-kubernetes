@@ -20,3 +20,7 @@ server:
     ballast.dev/pool: serve-cpu
 scaler:
   enabled: true
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system

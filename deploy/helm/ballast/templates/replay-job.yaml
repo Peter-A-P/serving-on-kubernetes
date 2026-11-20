@@ -1,0 +1,72 @@
+{{- /*
+The replay client as a Job inside the cluster (PLAN.md section 4, step 4): no load balancer is
+needed because the client sits next to the server. Rendered on its own for each run:
+
+  helm template ballast deploy/helm/ballast -f <values> --show-only templates/replay-job.yaml \
+    --set replay.enabled=true --set replay.runName=<id> --set replay.window=quiet ... | kubectl apply -f -
+
+backoffLimit 0: a Job that restarted would be a second replay with the first one's queue still
+in the server, and retries are off in every measured run (CLAUDE.md).
+*/ -}}
+{{- if .Values.replay.enabled }}
+{{- $r := .Values.replay -}}
+{{- $s := .Values.server -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: replay-{{ required "replay.runName is required" $r.runName }}
+  labels:
+    app.kubernetes.io/name: replay
+    app.kubernetes.io/part-of: ballast
+    project: ballast
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add 4500 (int (float64 $r.timeoutS)) }}
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: replay
+        project: ballast
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $r.serviceAccount }}
+      {{- with $r.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: replay
+          image: {{ default $s.image $r.image }}
+          imagePullPolicy: {{ $s.imagePullPolicy }}
+          workingDir: /app
+          command: ["ballast"]
+          args:
+            - replay
+            - --run-id={{ $r.runName }}
+            - --configuration={{ required "replay.configuration is required" $r.configuration }}
+            - --window={{ required "replay.window is required" $r.window }}
+            - --p={{ required "replay.p is required" $r.p }}
+            - --seed={{ int64 $r.seed }}
+            - --base-url=http://{{ include "ballast.name" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ $s.port }}/v1
+            - --served-model={{ $s.servedModel }}
+            - --timeout-s={{ $r.timeoutS | toString }}
+            - --environment={{ $r.environment }}
+            - --arrivals=seal/arrivals.npz
+            - --data-dir=/app/data
+            - --out=/work/run
+            {{- with $r.limitS }}
+            - --limit-s={{ . }}
+            {{- end }}
+            {{- with $r.upload }}
+            - --upload={{ . }}
+            {{- end }}
+          {{- with $r.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: work
+          emptyDir: {}
+{{- end }}

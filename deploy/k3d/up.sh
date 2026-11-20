@@ -14,8 +14,8 @@ if ! k3d cluster list "$CLUSTER" >/dev/null 2>&1; then
 fi
 kubectl config use-context "k3d-$CLUSTER" >/dev/null
 
-docker build -q -t ballast-mock:dev -f "$ROOT/deploy/images/mock.Dockerfile" "$ROOT"
-k3d image import ballast-mock:dev -c "$CLUSTER"
+docker build -q -t ballast-cpu:dev -f "$ROOT/deploy/images/cpu.Dockerfile" "$ROOT"
+k3d image import ballast-cpu:dev -c "$CLUSTER"
 
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null
 helm repo add kedacore https://kedacore.github.io/charts >/dev/null

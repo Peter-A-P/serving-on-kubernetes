@@ -104,6 +104,19 @@ def windows_extract_cmd(
     typer.echo(f"{path}: {path.stat().st_size:,} bytes")
 
 
+filings_app = typer.Typer(no_args_is_help=True, help="06's test filings (ballast/requests).")
+app.add_typer(filings_app, name="filings")
+
+
+@filings_app.command("fetch")
+def filings_fetch_cmd(data_dir: Path = typer.Option(Path("data"))) -> None:
+    """Download 06's items at the pinned revision, verify the sha256, count the test split."""
+    from ballast.requests.filings import fetch_items, test_filings
+
+    path = fetch_items(data_dir / "filings")
+    typer.echo(f"{path}: {len(test_filings(path))} test filings")
+
+
 @mock_app.command("serve")
 def mock_serve_cmd(
     host: str = typer.Option("127.0.0.1"),
@@ -137,6 +150,7 @@ def replay_cmd(
     upload: str | None = typer.Option(
         None, help="s3://bucket/prefix to copy the run's files to when it ends."
     ),
+    run_id: str | None = typer.Option(None, help="Defaults to <configuration>-<window>-<random>."),
 ) -> None:
     """Replay a sealed window open loop through the gateway and write one record per request."""
     import uuid
@@ -147,7 +161,7 @@ def replay_cmd(
         raise typer.BadParameter(
             "a measured replay is the whole window; --limit-s is for development"
         )
-    run_id = f"{configuration}-{window}-{uuid.uuid4().hex[:8]}"
+    run_id = run_id or f"{configuration}-{window}-{uuid.uuid4().hex[:8]}"
     result = replay(
         run_id=run_id,
         configuration=configuration,

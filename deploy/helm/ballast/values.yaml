@@ -4,7 +4,7 @@
 server:
   # mock: ballast/replay/mock.py, CPU, for k3d only. vllm: the real engine.
   engine: mock
-  image: ballast-mock:dev
+  image: ballast-cpu:dev
   imagePullPolicy: IfNotPresent
   # The served model name the gateway's route asks for.
   servedModel: smallprint-2b
@@ -49,3 +49,28 @@ scaler:
   scaleDownStabilizationSeconds: 300
   prometheus:
     address: http://prometheus-server.monitoring.svc.cluster.local
+
+# The replay client as a Job (templates/replay-job.yaml), rendered once per run with
+# --show-only; off in an ordinary install.
+replay:
+  enabled: false
+  runName: ""
+  # The ballast image; defaults to server.image, which is the same image for the mock.
+  image: ""
+  configuration: ""
+  window: ""
+  p: ""
+  seed: 20261107
+  timeoutS: 120
+  # "development" off a measured session; the report refuses it.
+  environment: development
+  # Development only: replay the first N seconds of the window.
+  limitS: ""
+  # s3://<results bucket>/runs, set by the workflow; empty on k3d.
+  upload: ""
+  serviceAccount: replay
+  nodeSelector: {}
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi

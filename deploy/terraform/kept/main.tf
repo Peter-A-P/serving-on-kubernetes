@@ -40,9 +40,9 @@ variable "region" {
 data "aws_caller_identity" "me" {}
 
 locals {
-  # One repository per image the sessions run: the CPU mock now; the engines as week 2
-  # builds them (PLAN.md section 6).
-  repositories = ["mock"]
+  # One repository per image the sessions run: "cpu" (the mock server and the replay client)
+  # now; the engines as week 2 builds them (PLAN.md section 6).
+  repositories = ["cpu"]
 }
 
 resource "aws_ecr_repository" "image" {

@@ -82,9 +82,9 @@ sessions are CPU-only and cost under a dollar each, which is why that order is a
 
 ## 4. The kept resources (once)
 
-Actions, `kept`, Run workflow, action `apply`. It makes the ECR repository for the mock (the
-engines' repositories are added as week 2 builds them) and the S3 weight bucket. At the end of
-the project the same workflow with action `destroy` and the confirmation text removes them and
+Actions, `kept`, Run workflow, action `apply`. It makes the ECR repository for the CPU image
+(the mock server and the replay client; the engines' repositories are added as week 2 builds
+them) and the S3 weight bucket. At the end of the project the same workflow with action `destroy` and the confirmation text removes them and
 runs `ballast teardown check --final`, which must be clean.
 
 ## 5. A session
@@ -92,7 +92,7 @@ runs `ballast teardown check --final`, which must be clean.
 Actions, `session`, Run workflow:
 
 - **open**: `ballast session open` takes the lock, or refuses (exit 2) when a session is live
-  or the month's tagged spend plus the estimate would pass the cap; the mock image is built
+  or the month's tagged spend plus the estimate would pass the cap; the CPU image is built
   and pushed once per commit; `terraform apply` builds the VPC, EKS and Karpenter's AWS side;
   `deploy/eks/up.sh` installs Karpenter and its node pools, Prometheus, KEDA and the chart.
   If any step after the lock fails, the same job empties and destroys what it built and
@@ -118,3 +118,27 @@ What a CPU session costs, a rough estimate written 2026-11-19 from list prices a
 plane US$0.10/h, one t3.large system node about US$0.083/h, up to four small serving nodes on
 spot at a few cents each, public IPv4 addresses US$0.005/h each. About US$0.25 to 0.35 an
 hour; a three-hour session under US$1.50, which is the workflow's default estimate.
+
+## 6. A replay
+
+The replay client runs as a Job beside the server (`templates/replay-job.yaml`), from the same
+CPU image as the mock, with the sealed windows' arrivals inside it (`seal/arrivals.npz`,
+docs/data.md) and 06's filings, fetched at their pinned revision and checked against their
+sha256 when the image is built, so the Job downloads nothing. `backoffLimit: 0`: a restarted Job would be a second replay into the first one's
+queue. On EKS it runs on the on-demand system node and writes its three files to
+`s3://<results bucket>/runs/<run>/` through a Pod Identity role that can do nothing else
+(`deploy/terraform/session/replay.tf`).
+
+On EKS, inside an open session: Actions, `replay`, with the window, p and environment. It
+refuses without a live lock, refuses `limit_s` on a measured run, and keeps the files as a
+workflow artifact as well as in S3.
+
+On k3d, for development:
+
+```
+helm template ballast deploy/helm/ballast -n ballast -f deploy/helm/ballast/values-k3d.yaml \
+  --show-only templates/replay-job.yaml --set replay.enabled=true --set replay.runName=k3d-1 \
+  --set replay.configuration=dev --set replay.window=ramp --set replay.p=0.1 \
+  --set replay.limitS=300 | kubectl -n ballast apply -f -
+kubectl -n ballast logs -f job/replay-k3d-1
+```

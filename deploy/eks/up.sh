@@ -3,7 +3,7 @@
 # Karpenter and its node pools, Prometheus, KEDA, and the chart. Run by
 # .github/workflows/session.yml; deploy/eks/down.sh undoes it before `terraform destroy`.
 #
-#   VALUES=values-eks-mock.yaml IMAGE=<ecr>/ballast/mock:<tag> deploy/eks/up.sh
+#   VALUES=values-eks-mock.yaml IMAGE=<ecr>/ballast/cpu:<tag> deploy/eks/up.sh
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)

@@ -37,3 +37,15 @@ variable "admin_principal_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "results_bucket" {
+  description = "The bootstrap's results bucket; the replay Job writes its runs under runs/."
+  type        = string
+  default     = "ballast-results-unset"
+}
+
+variable "namespace" {
+  description = "The chart's namespace (deploy/eks/up.sh NS)."
+  type        = string
+  default     = "ballast"
+}
