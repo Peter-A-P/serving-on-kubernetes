@@ -79,3 +79,41 @@ activation after it has appeared on a billed resource. So after the first sessio
 Billing, Cost allocation tags, select `project`, Activate (or re-apply the bootstrap with
 `-var activate_cost_tag=true`). Until then the budget refusal sees zero spend; the first
 sessions are CPU-only and cost under a dollar each, which is why that order is acceptable.
+
+## 4. The kept resources (once)
+
+Actions, `kept`, Run workflow, action `apply`. It makes the ECR repository for the mock (the
+engines' repositories are added as week 2 builds them) and the S3 weight bucket. At the end of
+the project the same workflow with action `destroy` and the confirmation text removes them and
+runs `ballast teardown check --final`, which must be clean.
+
+## 5. A session
+
+Actions, `session`, Run workflow:
+
+- **open**: `ballast session open` takes the lock, or refuses (exit 2) when a session is live
+  or the month's tagged spend plus the estimate would pass the cap; the mock image is built
+  and pushed once per commit; `terraform apply` builds the VPC, EKS and Karpenter's AWS side;
+  `deploy/eks/up.sh` installs Karpenter and its node pools, Prometheus, KEDA and the chart.
+  If any step after the lock fails, the same job empties and destroys what it built and
+  runs the check.
+- **close**: `deploy/eks/down.sh` deletes the chart and Karpenter's node pools and waits for
+  every node Karpenter launched to go (they are not in Terraform's state), `terraform
+  destroy` removes the rest, and `ballast session close` runs the teardown check: it drops
+  the lock only if nothing hourly is left, and otherwise fails, keeps the lock, and leaves
+  the leftovers to the watchdog on expiry.
+
+The **watchdog** (`watchdog.yml`) runs at 17 minutes past every hour once `AWS_ROLE_ARN` is
+set. With no live lock it deletes every hourly resource tagged to the project (or carrying the
+cluster tags Kubernetes and Karpenter add) through the AWS APIs. It never touches the kept
+caches.
+
+While the GPU quota is zero, sessions use `values-eks-mock.yaml`: the mock server on
+Karpenter's `serve-cpu` pool, scaled by KEDA, which tests every part of the session on real
+AWS for well under a dollar an hour. Nothing timed in such a session is reported.
+
+What a CPU session costs, at us-east-1 on-demand prices read 2026-11-19 from the AWS pricing
+pages (to be replaced by the dated price file `ballast cost` writes on run day): EKS control
+plane US$0.10/h, one t3.large system node about US$0.083/h, up to four small serving nodes on
+spot at a few cents each, public IPv4 addresses US$0.005/h each. About US$0.25 to 0.35 an
+hour; a three-hour session under US$1.50, which is the workflow's default estimate.

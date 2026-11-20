@@ -1,0 +1,54 @@
+# The kept resources (deploy/terraform/kept): applied once before the first session, and
+# destroyed at the end of the project, after which `teardown check --final` must be clean.
+name: kept
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [apply, destroy]
+        required: true
+      confirm:
+        description: "To destroy, type: destroy the caches"
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 30
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+      BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+    steps:
+      - if: inputs.action == 'destroy' && inputs.confirm != 'destroy the caches'
+        run: |
+          echo "refusing to destroy the kept caches without the confirmation text" >&2
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - run: |
+          terraform -chdir=deploy/terraform/kept init -input=false \
+            -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
+      - env:
+          ACTION: ${{ inputs.action }}
+        run: terraform -chdir=deploy/terraform/kept "$ACTION" -input=false -auto-approve -var region="$AWS_REGION"
+      - if: inputs.action == 'destroy'
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - if: inputs.action == 'destroy'
+        run: uv sync --frozen --no-dev && uv run ballast teardown check --final

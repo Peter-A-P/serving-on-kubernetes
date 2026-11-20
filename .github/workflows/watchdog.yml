@@ -1,0 +1,44 @@
+# The hourly watchdog (CLAUDE.md): if no live lock says a session is running, delete every
+# hourly resource the project has left, through the AWS APIs. A backstop for a session that
+# was never closed or whose `terraform destroy` failed. Never disable it to finish a run.
+#
+# Skipped (and so free) until the bootstrap has set AWS_ROLE_ARN (docs/deploy.md). While the
+# repository is private each run costs about a minute of Actions time, about 720 a month.
+name: watchdog
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  reap:
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 20
+    env:
+      BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+      BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: uv run ballast teardown watchdog
+      # What is left after reaping, including the kept caches, in the run's log.
+      - if: always()
+        run: uv run ballast teardown check || true
