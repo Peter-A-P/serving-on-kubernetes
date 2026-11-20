@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.13"
@@ -23,6 +25,17 @@ jobs:
       # No AWS, no GPU and no trace download in this job: every test runs against fixtures,
       # synthetic arrivals, httpx's mock transport or the CPU mock server.
       - run: uv run pytest
+      # A change to a sealed file (the windows, the scaler) is a plan amendment: every commit
+      # in the push or pull request that touches one must also touch PLAN.md.
+      - name: Sealed files change only with the plan
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            BEFORE=$(git rev-list --max-parents=0 "$AFTER" | tail -1)
+          fi
+          uv run ballast amendments "$BEFORE..$AFTER"
 
   terraform:
     runs-on: ubuntu-latest

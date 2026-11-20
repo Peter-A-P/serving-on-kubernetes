@@ -294,5 +294,64 @@ def teardown_watchdog_cmd() -> None:
     typer.echo(f"{len(result.reaped)} reaped")
 
 
+scaler_app = typer.Typer(no_args_is_help=True, help="The scaler freeze (ballast/scaler.py).")
+app.add_typer(scaler_app, name="scaler")
+
+
+@scaler_app.command("seal")
+def scaler_seal_cmd(
+    basis: str = typer.Option(..., help="One line: what the thresholds were tuned on."),
+) -> None:
+    """Freeze the chart's current scaler thresholds into seal/scaler.json. Once."""
+    from ballast import scaler
+
+    out = scaler.seal(scaler.thresholds(), sealed_on=dt.date.today(), basis=basis)
+    typer.echo(json.dumps(out, indent=2, sort_keys=True))
+
+
+@scaler_app.command("check")
+def scaler_check_cmd() -> None:
+    """Fail if the chart's scaler differs from the seal."""
+    from ballast import scaler
+
+    if not scaler.SEALED.exists():
+        typer.echo("scaler not frozen yet (PLAN.md 2.6): nothing to check")
+        return
+    scaler.check()
+    typer.echo("chart scaler equals the seal")
+
+
+@app.command("amendments")
+def amendments_cmd(
+    revs: str = typer.Argument(..., help="A git range, e.g. origin/main..HEAD."),
+) -> None:
+    """Fail if any commit in the range changes a sealed file without changing PLAN.md."""
+    import subprocess
+
+    from ballast import scaler
+
+    shas = subprocess.run(
+        ["git", "rev-list", revs], check=True, capture_output=True, text=True
+    ).stdout.split()
+    commits = []
+    for sha in shas:
+        files = subprocess.run(
+            # Adding a sealed file is the freeze itself; changing or removing one amends.
+            ["git", "show", "--name-only", "--diff-filter=MDRT", "--format=", sha],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        commits.append((sha, files))
+    bad = scaler.unamended(commits)
+    if bad:
+        typer.echo(
+            "these commits change a sealed file without amending PLAN.md: " + ", ".join(bad),
+            err=True,
+        )
+        raise typer.Exit(1)
+    typer.echo(f"{len(shas)} commits checked; every change to a sealed file amends the plan")
+
+
 def main() -> None:
     app()
