@@ -180,6 +180,15 @@ measured replay, so the scaler is not tuned on the windows it is scored on.
   there (about US$0.35 to 0.45 spot, US$0.80 on demand). Public subnets only: no NAT gateway,
   no load balancer, because both bill by the hour whether used or not; the replay client runs
   inside the cluster.
+  Amended 2026-11-19: **us-east-1 first.** AWS refused all four quota requests on 2026-11-07
+  with its standard reply for a new account (G and VT quota is 0.0 in us-east-1 for both spot
+  and on demand, read 2026-11-19); the appeal asks for one region only, the cheaper one, so
+  the Terraform defaults to us-east-1 and ca-central-1 stays allowed. Until the quota is
+  granted, sessions run on CPU nodes against the mock (standard quota 16 vCPU), which tests
+  the session machinery on real AWS and is never reported. The system node group (Karpenter,
+  KEDA, Prometheus, the replay client) is a managed node group on demand, not a Karpenter
+  pool: Karpenter cannot run on nodes it provisions, and a spot reclaim of the node holding
+  the replay client would end the replay rather than measure a reclaim.
 - **If AWS refuses the GPU quota in both regions**, the same sessions run on GKE (same L4
   card), then on AKS (nearest card, its own baseline), before anything is simulated; the order
   and what changes are in section 9.

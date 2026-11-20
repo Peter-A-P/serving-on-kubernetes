@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        root: [bootstrap, kept]
+        root: [bootstrap, kept, session]
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
