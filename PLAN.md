@@ -155,6 +155,13 @@ the default is the one a team would deploy.
 
 C's scaling thresholds are set on the k3d mock in week 1 and then frozen before the first
 measured replay, so the scaler is not tuned on the windows it is scored on.
+Amended 2026-11-22: **tuned at the end of week 2, not week 1, and still frozen before the first
+measured replay.** A mock whose service time is invented would freeze invented thresholds.
+In week 2 the mock's service time is fitted to the L4's measured curve (prefill and decode
+time against batch size, from the engine table), and the thresholds are tuned on k3d against
+that mock, replaying trace hours outside the three sealed windows (the replay refuses a sealed
+hour for tuning). The result goes to `seal/scaler.json` before week 3's first measured replay;
+`tests/test_chart.py` and the CI amendment check (built in week 1) hold it from then on.
 
 ### 2.7 Kubernetes: EKS for the measured sessions, k3d for development, never the VPS
 
@@ -347,8 +354,8 @@ site/          the static results page, built by ballast site
 | Week | Built | Done when |
 |---|---|---|
 | 0 (paperwork, no spend) | Service-quota requests in ca-central-1 and us-east-1 for G and VT spot (16 vCPU) and on-demand (8 vCPU); both default to zero on AWS (checked 2026-11-07). The 2024 trace's licence read and quoted. Whether 16's weights are published. Whether Fault Injection Service sends spot interruptions to EKS nodes in the region. AWS budget and alarms for the project tag | Quotas granted or a fallback chosen (section 9); `docs/data.md` with the licences quoted |
-| 1 (laptop, CPU, free) | Package skeleton with ruff, mypy strict, pytest and CI; trace loaders, thinning, the sealed window choice, the mapping; the open-loop replay client and the mock server; the Helm chart with KEDA and Prometheus on k3d; the Terraform for the whole stack with `terraform plan` clean; the session lock, the teardown check and the hourly watchdog tested against moto; the scaler thresholds tuned on the mock and frozen | A thinned window replays end to end on k3d against the mock and writes graded-shaped records; the windows and the scaler are committed |
-| 2 (one rented L4, RunPod) | The engine table: vLLM, Triton with the vLLM backend, and TensorRT-LLM's PyTorch backend for the 2B, timeboxed to six hours (its Gemma 4 support is in a documentation pull request not confirmed merged on 2026-11-07); the same-answers table at concurrency 1 to 64, default and batch-invariant, through the gate; the scorer table on CPU and FIL; the cache-arm images built | Engine, same-answers and scorer tables filled with intervals |
+| 1 (laptop, CPU, free) | Package skeleton with ruff, mypy strict, pytest and CI; trace loaders, thinning, the sealed window choice, the mapping; the open-loop replay client and the mock server; the Helm chart with KEDA and Prometheus on k3d; the Terraform for the whole stack with `terraform plan` clean; the session lock, the teardown check and the hourly watchdog tested against moto; the scaler freeze checks (amended 2026-11-22: the tuning moves to week 2) | A thinned window replays end to end on k3d against the mock and writes graded-shaped records; the windows are committed |
+| 2 (one rented L4, RunPod) | The engine table: vLLM, Triton with the vLLM backend, and TensorRT-LLM's PyTorch backend for the 2B, timeboxed to six hours (its Gemma 4 support is in a documentation pull request not confirmed merged on 2026-11-07); the same-answers table at concurrency 1 to 64, default and batch-invariant, through the gate; the scorer table on CPU and FIL; the cache-arm images built; the mock fitted to the L4's curve and the scaler tuned on unsealed hours and frozen (amended 2026-11-22) | Engine, same-answers and scorer tables filled with intervals; `seal/scaler.json` committed |
 | 3 (EKS sessions) | First `terraform apply`; reproducible-from-nothing time; cold starts, ten per cache arm; configuration A and B replays of the three windows | The cold-start table; rows A and B of the headline; teardown check green after every session |
 | 4 (EKS sessions) | Configurations C and D on the three windows; the reclaim runs, four arms; repeats of A and C on the busiest window; A and C at three thinning levels for the break-even curve; the gate on every configuration; report, site at serving.peterparker.ca, `docs/rejected.md`, `v0.1.0`, repository public, the status flip logged on peterparker.ca | Every number in section 1 in the README with its interval; zero tagged resources left |
 | 5 | Slack | |
