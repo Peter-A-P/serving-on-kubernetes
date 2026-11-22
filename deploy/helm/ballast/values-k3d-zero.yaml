@@ -1,0 +1,15 @@
+# Development on k3d: configuration D's shape against the mock, minReplicas 0 behind the
+# HTTP add-on's interceptor. values-k3d.yaml plus the two lines that make D. Never timed.
+server:
+  engine: mock
+  image: ballast-cpu:dev
+  mock:
+    maxNumSeqs: 2
+    prefillMsPer1k: 200
+    decodeMsPerToken: 20
+    outputTokens: 40
+scaler:
+  minReplicas: 0
+  enabled: true
+zero:
+  enabled: true

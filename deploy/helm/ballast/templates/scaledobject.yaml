@@ -36,4 +36,11 @@ spec:
         query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}"}) or vector(0)
         threshold: {{ $k.threshold | quote }}
         activationThreshold: {{ $k.activationThreshold | quote }}
+    {{- if .Values.zero.enabled }}
+    # Configuration D: the interceptor's pending requests wake the deployment from zero.
+    - type: external-push
+      metadata:
+        interceptorRoute: {{ include "ballast.name" . }}
+        scalerAddress: {{ .Values.zero.scalerAddress }}
+    {{- end }}
 {{- end }}

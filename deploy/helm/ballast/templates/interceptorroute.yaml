@@ -1,0 +1,25 @@
+{{- /*
+Configuration D: the KEDA HTTP add-on's route to the server. The replay client sends to the
+interceptor (values zero.interceptor), which forwards to the server's Service, holding requests
+while the deployment has no ready replica. No readiness or request deadline here: the replay's
+own timeout decides when a held request has failed, as it does for every configuration.
+*/ -}}
+{{- if .Values.zero.enabled }}
+apiVersion: http.keda.sh/v1beta1
+kind: InterceptorRoute
+metadata:
+  name: {{ include "ballast.name" . }}
+  labels: {{- include "ballast.labels" . | nindent 4 }}
+spec:
+  target:
+    service: {{ include "ballast.name" . }}
+    port: {{ .Values.server.port }}
+  rules:
+    - paths:
+        - value: /v1
+  scalingMetric:
+    concurrency:
+      targetValue: {{ .Values.zero.concurrencyTarget }}
+  timeouts:
+    responseHeader: {{ .Values.zero.responseHeaderTimeout }}
+{{- end }}

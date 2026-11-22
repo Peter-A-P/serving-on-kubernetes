@@ -50,6 +50,22 @@ scaler:
   prometheus:
     address: http://prometheus-server.monitoring.svc.cluster.local
 
+# Configuration D (PLAN.md 2.6, amended 2026-11-22): C with minReplicas 0. With no replica
+# there is no queue metric to wake on, so requests go through the KEDA HTTP add-on's
+# interceptor, which holds them while the first replica starts and tells KEDA to activate the
+# deployment. The interceptor only wakes the deployment: its concurrency target is set far
+# above anything the replay sends, so from one replica up the vLLM queue trigger alone decides,
+# with C's frozen thresholds. Wiring, not thresholds: not part of the scaler seal.
+zero:
+  enabled: false
+  # The add-on's services, as deploy/k3d/up.sh and deploy/eks/up.sh install it.
+  interceptor: http://keda-add-ons-http-interceptor-proxy.keda.svc.cluster.local:8080
+  scalerAddress: keda-add-ons-http-external-scaler.keda:9090
+  # Never the scaling signal: one replica's worth of concurrency is far below this.
+  concurrencyTarget: 100000
+  # Longer than any replay timeout, so the client's timeout is the one that decides.
+  responseHeaderTimeout: 900s
+
 # The replay client as a Job (templates/replay-job.yaml), rendered once per run with
 # --show-only; off in an ordinary install.
 replay:

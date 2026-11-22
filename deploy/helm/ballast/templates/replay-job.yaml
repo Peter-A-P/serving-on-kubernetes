@@ -47,7 +47,11 @@ spec:
             - --window={{ required "replay.window is required" $r.window }}
             - --p={{ required "replay.p is required" $r.p }}
             - --seed={{ int64 $r.seed }}
+            {{- if .Values.zero.enabled }}
+            - --base-url={{ .Values.zero.interceptor }}/v1
+            {{- else }}
             - --base-url=http://{{ include "ballast.name" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ $s.port }}/v1
+            {{- end }}
             - --served-model={{ $s.servedModel }}
             - --timeout-s={{ $r.timeoutS | toString }}
             - --environment={{ $r.environment }}

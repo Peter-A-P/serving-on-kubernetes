@@ -1,0 +1,27 @@
+# A CPU session on EKS with configuration D's shape: values-eks-mock.yaml with minReplicas 0
+# behind the HTTP add-on's interceptor. Nothing timed is reported.
+server:
+  engine: mock
+  imagePullPolicy: IfNotPresent
+  mock:
+    maxNumSeqs: 2
+    prefillMsPer1k: 200
+    decodeMsPerToken: 20
+    outputTokens: 40
+  # A request big enough that one mock fills most of a small node, so a second replica
+  # makes Karpenter add a node, which is the behaviour under test.
+  resources:
+    requests:
+      cpu: 1200m
+      memory: 512Mi
+  nodeSelector:
+    ballast.dev/pool: serve-cpu
+scaler:
+  minReplicas: 0
+  enabled: true
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system
+zero:
+  enabled: true

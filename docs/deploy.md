@@ -142,3 +142,13 @@ helm template ballast deploy/helm/ballast -n ballast -f deploy/helm/ballast/valu
   --set replay.limitS=300 | kubectl -n ballast apply -f -
 kubectl -n ballast logs -f job/replay-k3d-1
 ```
+
+## 7. Configuration D: waking from zero
+
+D runs the server at `minReplicas: 0` behind the KEDA HTTP add-on, which `up.sh` installs on
+k3d and on EKS (chart pinned in `deploy/versions.env`). `zero.enabled` in the values makes the
+chart add an `InterceptorRoute` to the server's Service, an `external-push` trigger to the
+ScaledObject, and points the replay Job at the interceptor instead of the Service. Open a
+session with `values-eks-mock-zero.yaml` (CPU) and replay with the same values file. On k3d,
+`helm upgrade ballast deploy/helm/ballast -n ballast -f deploy/helm/ballast/values-k3d-zero.yaml`.
+Why it is built this way is in PLAN.md 2.6.

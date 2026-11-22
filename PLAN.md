@@ -153,6 +153,21 @@ the default is the one a team would deploy.
 | C | EKS, replicas scaled on the vLLM queue (`vllm:num_requests_waiting` through Prometheus and KEDA), nodes added and removed by Karpenter from a spot pool with an on-demand fallback | Replicas and nodes | The configuration this project exists to measure |
 | D | C with a minimum of zero replicas and zero GPU nodes | Down to nothing | Whether paying nothing in the quiet hour is worth the first request's wait |
 
+Amended 2026-11-22, **how D wakes from zero.** With no replica there is no vLLM queue for
+KEDA to read, and a request sent to a Service with no endpoints fails at once, so D as first
+written could not wake. D therefore puts the **KEDA HTTP add-on** (chart 0.16.0) in front of
+the server: the replay client sends to its interceptor, which holds each request while the
+deployment has no ready replica and tells KEDA, through an `external-push` trigger on the same
+ScaledObject, to activate it. The add-on only wakes the deployment: its concurrency target is
+set far above anything a replay sends, so from one replica up the vLLM queue trigger decides,
+with C's frozen thresholds. The interceptor sets no deadline of its own; the replay's timeout
+decides when a held request has failed, so a cold start longer than the timeout shows up as
+failed answers in D's row, which is the cost D is there to measure. The interceptor is one
+extra hop on every D request, warm or cold; its overhead is reported beside D's latency, read
+from requests D serves warm against the same requests under C. Checked on k3d against the
+mock: from zero replicas, 136 requests of the quiet window at p 0.5, none failed (development,
+not reported).
+
 C's scaling thresholds are set on the k3d mock in week 1 and then frozen before the first
 measured replay, so the scaler is not tuned on the windows it is scored on.
 Amended 2026-11-22: **tuned at the end of week 2, not week 1, and still frozen before the first

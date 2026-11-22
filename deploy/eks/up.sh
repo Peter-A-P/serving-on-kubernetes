@@ -59,6 +59,15 @@ helm upgrade --install keda kedacore/keda \
   --set nodeSelector."$SYSTEM" \
   --wait
 
+# The KEDA HTTP add-on, for configuration D's wake from zero (PLAN.md 2.6, amended
+# 2026-11-22). One replica of each part: the replay is the only client.
+helm upgrade --install http-add-on kedacore/keda-add-ons-http \
+  --version "$HTTP_ADDON_CHART" --namespace keda \
+  --set scaler.replicas=1 --set interceptor.replicas.min=1 --set interceptor.replicas.max=1 \
+  --set operator.nodeSelector."$SYSTEM" --set scaler.nodeSelector."$SYSTEM" \
+  --set interceptor.nodeSelector."$SYSTEM" \
+  --wait
+
 helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
   --namespace "$NS" --create-namespace \
   -f "$ROOT/deploy/helm/ballast/$VALUES" \
