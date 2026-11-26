@@ -211,6 +211,10 @@ hour for tuning). The result goes to `seal/scaler.json` before week 3's first me
   KEDA, Prometheus, the replay client) is a managed node group on demand, not a Karpenter
   pool: Karpenter cannot run on nodes it provisions, and a spot reclaim of the node holding
   the replay client would end the replay rather than measure a reclaim.
+  Amended 2026-11-26: AWS raised **on-demand G and VT to 8 vCPU in us-east-1** on 2026-11-24
+  (two g6.xlarge at once); spot G and VT is still 0. GPU sessions can start on demand. Three
+  replicas (configuration B, and C's maxReplicas) need 12 vCPU, so they wait on the spot
+  request or a further on-demand increase; the scaler is not frozen until that is settled.
 - **If AWS refuses the GPU quota in both regions**, the same sessions run on GKE (same L4
   card), then on AKS (nearest card, its own baseline), before anything is simulated; the order
   and what changes are in section 9.
