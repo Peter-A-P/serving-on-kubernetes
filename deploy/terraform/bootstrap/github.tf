@@ -126,6 +126,15 @@ data "aws_iam_policy_document" "github" {
     }
   }
 
+  # EKS reads the node group's service-linked role before it will create a node group: without
+  # this, CreateNodegroup fails with "Failed to validate if SLR ... already exists due to
+  # missing permissions for 'iam:GetRole'" (the first session, 2026-11-27). Read only.
+  statement {
+    sid       = "ServiceLinkedRolesRead"
+    actions   = ["iam:GetRole"]
+    resources = ["arn:aws:iam::${local.account}:role/aws-service-role/*"]
+  }
+
   statement {
     sid       = "ProjectBuckets"
     actions   = ["s3:*"]
