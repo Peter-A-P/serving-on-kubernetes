@@ -38,6 +38,13 @@ If the apply fails with `EntityAlreadyExists` on the OIDC provider, another proj
 made GitHub's provider in this account; add `-var create_github_oidc_provider=false` and
 apply again.
 
+The role trusts the repository by GitHub's immutable OIDC subject (owner@id/name@id, the
+default for this repository), not by its name; a fork or a copy needs its own value of
+`github_repository`, read with `gh api repos/OWNER/NAME/actions/oidc/customization/sub`.
+
+CloudShell's home directory holds 1 GB, less than the AWS provider needs; before `terraform
+init`, `export TF_DATA_DIR=/tmp/tf-bootstrap` (again in every new CloudShell tab).
+
 The apply prints `role_arn`, `state_bucket` and `results_bucket`. Then move the bootstrap's
 own state into the state bucket it just made, so it is not only in CloudShell's home
 directory:
