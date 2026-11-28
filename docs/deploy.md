@@ -122,8 +122,9 @@ AWS for well under a dollar an hour. Nothing timed in such a session is reported
 What a CPU session costs, a rough estimate written 2026-11-19 from list prices as last known
 (EKS from PLAN.md 2.7; the instance prices not re-read today; the dated price file
 `ballast cost` writes on run day replaces this): EKS control
-plane US$0.10/h, one t3.large system node about US$0.083/h, up to four small serving nodes on
-spot at a few cents each, public IPv4 addresses US$0.005/h each. About US$0.25 to 0.35 an
+plane US$0.10/h, two t3.large system nodes about US$0.083/h each (one is full with the cluster's own
+parts, so the replay client needs the second), up to four small serving nodes on
+spot at a few cents each, public IPv4 addresses US$0.005/h each. About US$0.35 to 0.45 an
 hour; a three-hour session under US$1.50, which is the workflow's default estimate.
 
 ## 6. A replay

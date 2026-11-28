@@ -115,12 +115,15 @@ module "eks" {
     system = {
       # On demand on purpose: a reclaim of this node would stop the replay client and the
       # scaler mid-window, which is not what the reclaim experiment measures (PLAN.md 2.9).
-      instance_types           = var.system_instance_types
-      capacity_type            = "ON_DEMAND"
-      ami_type                 = "AL2023_x86_64_STANDARD"
-      min_size                 = 1
+      instance_types = var.system_instance_types
+      capacity_type  = "ON_DEMAND"
+      ami_type       = "AL2023_x86_64_STANDARD"
+      # Two nodes, fixed: nothing scales this group, and one t3.large is full with Karpenter,
+      # KEDA, the HTTP add-on, Prometheus and CoreDNS, so the replay client's 500m did not fit
+      # (the first session, 2026-11-27: the Job stayed Pending on "Insufficient cpu").
+      min_size                 = 2
       max_size                 = 2
-      desired_size             = 1
+      desired_size             = 2
       iam_role_name            = "ballast-system-node"
       iam_role_use_name_prefix = false
       labels                   = { "ballast.dev/pool" = "system" }
