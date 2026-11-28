@@ -12,6 +12,10 @@ Leaving three GPU nodes up for a week on demand would cost about three times the
   resources (the weight and results buckets, EBS snapshots, ECR repositories, machine images)
   hold the cache arms between sessions on purpose and are listed with their state; they must
   be zero only at the end of the project (`final=True`).
+  **Residue** is what costs nothing but stops the next `terraform destroy`: the project's VPCs
+  and the network interfaces left in them (a leftover interface held a subnet for 20 minutes
+  and failed the destroy on 2026-11-28). Listed after every session, zero only at the end.
+  An interface with a public IPv4 address bills by the hour, so it is hourly, not residue.
 - A resource counts as the project's if it carries `project=ballast`, or if it belongs to a
   cluster named `ballast*` by Kubernetes' or Karpenter's own tags: a node Karpenter launched or
   a volume the EBS driver made is still billed if a tag was forgotten.
@@ -52,7 +56,7 @@ LOCK_KEY = "session/lock.json"
 #: us-east-1 first since the 2026-11-19 amendment (PLAN.md 2.7); buckets are listed from it.
 REGIONS = ("us-east-1", "ca-central-1")
 
-Kind = Literal["hourly", "kept"]
+Kind = Literal["hourly", "kept", "residue"]
 
 
 class SessionRefused(RuntimeError):
@@ -285,6 +289,35 @@ def scan(
                     out.append(
                         Leftover("hourly", "elb:loadbalancer", r, desc.get("ResourceArn", "?"))
                     )
+    for vpc in c.ec2.describe_vpcs()["Vpcs"]:
+        if not ours(_tags(vpc.get("Tags"))):
+            continue
+        out.append(Leftover("residue", "ec2:vpc", r, vpc["VpcId"], vpc.get("CidrBlock", "")))
+        in_vpc: Sequence[FilterTypeDef] = [{"Name": "vpc-id", "Values": [vpc["VpcId"]]}]
+        for npage in c.ec2.get_paginator("describe_network_interfaces").paginate(Filters=in_vpc):
+            for eni in npage["NetworkInterfaces"]:
+                public = eni.get("Association", {}).get("PublicIp", "")
+                attached = eni.get("Attachment", {}).get("InstanceId", "")
+                detail = " ".join(
+                    x
+                    for x in (
+                        eni.get("Status", ""),
+                        eni.get("InterfaceType", ""),
+                        attached,
+                        public,
+                        repr(eni.get("Description", "")),
+                    )
+                    if x
+                )
+                out.append(
+                    Leftover(
+                        "hourly" if public else "residue",
+                        "ec2:eni",
+                        r,
+                        eni["NetworkInterfaceId"],
+                        detail,
+                    )
+                )
     for snap in c.ec2.describe_snapshots(OwnerIds=["self"])["Snapshots"]:
         if ours(_tags(snap.get("Tags"))):
             out.append(

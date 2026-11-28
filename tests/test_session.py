@@ -176,6 +176,28 @@ def test_kept_caches_pass_a_session_check_and_fail_the_final_one(aws: list[s.Cli
     assert not s.check(aws, final=True, state_bucket=STATE).clean
 
 
+def test_a_left_interface_in_a_project_vpc_is_residue(aws: list[s.Clients]) -> None:
+    # The 2026-11-28 close: a network interface held a subnet and failed the destroy. It costs
+    # nothing, so the session check passes, lists it, and the final check refuses it.
+    c = aws[0]
+    vpc = c.ec2.create_vpc(
+        CidrBlock="10.42.0.0/16",
+        TagSpecifications=[{"ResourceType": "vpc", "Tags": cast(Any, OURS)}],
+    )["Vpc"]["VpcId"]
+    subnet = c.ec2.create_subnet(VpcId=vpc, CidrBlock="10.42.0.0/20")["Subnet"]["SubnetId"]
+    c.ec2.create_network_interface(SubnetId=subnet, Description="aws-K8S-i-0abc")
+    other = c.ec2.create_vpc(CidrBlock="10.9.0.0/16")["Vpc"]["VpcId"]
+    c.ec2.create_network_interface(
+        SubnetId=c.ec2.create_subnet(VpcId=other, CidrBlock="10.9.0.0/20")["Subnet"]["SubnetId"]
+    )
+    session = s.check(aws, state_bucket=STATE)
+    assert session.clean
+    found = sorted((x.kind, x.service) for x in session.leftovers)
+    assert found == [("residue", "ec2:eni"), ("residue", "ec2:vpc")]
+    assert "aws-K8S-i-0abc" in next(x.detail for x in session.leftovers if x.service == "ec2:eni")
+    assert not s.check(aws, final=True, state_bucket=STATE).clean
+
+
 # --- close, reap, watchdog --------------------------------------------------------------
 
 
