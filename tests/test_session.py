@@ -196,6 +196,11 @@ def test_a_left_interface_in_a_project_vpc_is_residue(aws: list[s.Clients]) -> N
     assert found == [("residue", "ec2:eni"), ("residue", "ec2:vpc")]
     assert "aws-K8S-i-0abc" in next(x.detail for x in session.leftovers if x.service == "ec2:eni")
     assert not s.check(aws, final=True, state_bucket=STATE).clean
+    swept = s.sweep(aws)
+    assert [x.service for x in swept] == ["ec2:eni"]
+    assert [x.service for x in s.check(aws, state_bucket=STATE).leftovers] == ["ec2:vpc"]
+    # Someone else's interface, in someone else's VPC, is still there.
+    assert len(c.ec2.describe_network_interfaces()["NetworkInterfaces"]) == 1
 
 
 # --- close, reap, watchdog --------------------------------------------------------------

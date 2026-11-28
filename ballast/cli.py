@@ -308,6 +308,13 @@ def teardown_watchdog_cmd() -> None:
     typer.echo(f"{len(result.reaped)} reaped")
 
 
+@teardown_app.command("sweep")
+def teardown_sweep_cmd() -> None:
+    """Delete idle network interfaces left in the project's VPCs (they block `terraform destroy`)."""
+    for x in session_mod.sweep(_regions()):
+        typer.echo(f"swept {x.service} {x.id} ({x.region}) {x.detail}")
+
+
 scaler_app = typer.Typer(no_args_is_help=True, help="The scaler freeze (ballast/scaler.py).")
 app.add_typer(scaler_app, name="scaler")
 

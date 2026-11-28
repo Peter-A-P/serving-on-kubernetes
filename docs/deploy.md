@@ -105,14 +105,18 @@ Actions, `session`, Run workflow:
   If any step after the lock fails, the same job empties and destroys what it built and
   runs the check.
 - **close**: `deploy/eks/down.sh` deletes the chart and Karpenter's node pools and waits for
-  every node Karpenter launched to go (they are not in Terraform's state), `terraform
-  destroy` removes the rest, and `ballast session close` runs the teardown check: it drops
+  every node Karpenter launched to go (they are not in Terraform's state), `ballast teardown
+  sweep` deletes any idle network interface the VPC CNI left in the VPC (one held a subnet
+  and failed a destroy on 2026-11-28), `terraform destroy` removes the rest (with one more
+  sweep and a second try if it fails), and `ballast session close` runs the teardown check: it drops
   the lock only if nothing hourly is left, and otherwise fails, keeps the lock, and leaves
   the leftovers to the watchdog on expiry.
 
 The **watchdog** (`watchdog.yml`) runs at 17 minutes past every hour once `AWS_ROLE_ARN` is
 set. With no live lock it deletes every hourly resource tagged to the project (or carrying the
-cluster tags Kubernetes and Karpenter add) through the AWS APIs. It never touches the kept
+cluster tags Kubernetes and Karpenter add) through the AWS APIs, and sweeps idle interfaces.
+The check also lists **residue**: the project's VPCs and interfaces, which cost nothing but
+block the next destroy; it must be zero only at the end of the project. It never touches the kept
 caches.
 
 While the GPU quota is zero, sessions use `values-eks-mock.yaml`: the mock server on

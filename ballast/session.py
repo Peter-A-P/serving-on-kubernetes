@@ -429,6 +429,29 @@ def reap(regions: Sequence[Clients], leftovers: Iterable[Leftover]) -> list[Left
     return done
 
 
+def sweep(regions: Sequence[Clients]) -> list[Leftover]:
+    """Delete the idle network interfaces left in the project's VPCs, so `terraform destroy`
+    can remove the subnets and security groups they hold. The VPC CNI makes these for the pods
+    on a node and can leave one behind when Karpenter terminates the node mid-allocation (one
+    did on 2026-11-28). Only interfaces in the `available` state: one still attached belongs to
+    a running node and is not ours to take."""
+    by_region = {c.region: c for c in regions}
+    done: list[Leftover] = []
+    for x in check(regions).leftovers:
+        if x.service != "ec2:eni" or not x.detail.startswith("available"):
+            continue
+        try:
+            by_region[x.region].ec2.delete_network_interface(NetworkInterfaceId=x.id)
+        except ClientError as exc:
+            # Attached between the listing and the delete, or already gone: not idle.
+            code = exc.response.get("Error", {}).get("Code")
+            if code not in {"InvalidNetworkInterfaceID.NotFound", "InvalidNetworkInterface.InUse"}:
+                raise
+            continue
+        done.append(x)
+    return done
+
+
 @dataclass(frozen=True)
 class WatchdogResult:
     lock: Lock | None
@@ -442,7 +465,7 @@ def watchdog(store: LockStore, regions: Sequence[Clients], *, now: dt.datetime) 
     if lock is not None and lock.live(now):
         return WatchdogResult(lock=lock, reaped=(), skipped_live_lock=True)
     leftovers = check(regions).leftovers
-    reaped = reap(regions, leftovers)
+    reaped = reap(regions, leftovers) + sweep(regions)
     if lock is not None and not check(regions).failing:
         store.delete()
     return WatchdogResult(lock=lock, reaped=tuple(reaped), skipped_live_lock=False)

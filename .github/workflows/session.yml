@@ -112,6 +112,7 @@ jobs:
         if: failure() && steps.lock.outcome == 'success'
         run: |
           bash deploy/eks/down.sh || true
+          uv run ballast teardown sweep || true
           terraform -chdir=deploy/terraform/session destroy -input=false -auto-approve \
             -var region="$AWS_REGION" || true
           uv run ballast session close
@@ -144,10 +145,17 @@ jobs:
             -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
       - name: Empty the cluster (Karpenter's nodes are not in Terraform's state)
         run: bash deploy/eks/down.sh
+      # The VPC CNI can leave an idle interface behind a node Karpenter terminated, and it holds
+      # its subnet until deleted (2026-11-28: destroy failed after 20 minutes). Sweep before
+      # destroy, and once more before a second try if the first still fails.
       - name: terraform destroy
         run: |
-          terraform -chdir=deploy/terraform/session destroy -input=false -auto-approve \
-            -var region="$AWS_REGION"
+          uv run ballast teardown sweep
+          destroy() {
+            terraform -chdir=deploy/terraform/session destroy -input=false -auto-approve \
+              -var region="$AWS_REGION"
+          }
+          destroy || { uv run ballast teardown sweep; destroy; }
       # Runs even if destroy failed: the check says what is left, and keeps the lock if so.
       - name: Teardown check, and drop the lock only if clean
         if: always()
