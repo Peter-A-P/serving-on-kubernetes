@@ -101,14 +101,20 @@ jobs:
           JOB: ${{ steps.job.outputs.name }}
         run: |
           ok=""
-          for _ in $(seq 1 660); do
+          for i in $(seq 1 660); do
             state=$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.succeeded}/{.status.failed}')
             case "$state" in
               1/*) ok=1; break ;;
               */1) ok=0; break ;;
             esac
+            # A Job that has not started after ten minutes will not start: say why and stop,
+            # rather than wait out the deadline (the first session waited 25 minutes).
+            if [ "$i" -ge 60 ] && [ -z "$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.ready}' | tr -d 0)" ]; then
+              ok=0; break
+            fi
             sleep 10
           done
+          [ "$ok" = 1 ] || kubectl -n ballast describe pods -l "job-name=$JOB" | tail -30 || true
           kubectl -n ballast logs "job/$JOB" --tail 50 || true
           [ "$ok" = 1 ]
       - name: Keep the files
