@@ -1,0 +1,29 @@
+# One vLLM replica of 06's 2B on one L4 (g6.xlarge) in a session, scaler off: the first GPU
+# session, which measures the L4's prefill and decode times so the mock can be fitted to them
+# (PLAN.md section 6, week 2), and the base the configurations' values files build on.
+# The image is set at install time to vLLM's, mirrored into ECR (deploy/versions.env).
+server:
+  engine: vllm
+  imagePullPolicy: IfNotPresent
+  servedModel: smallprint-2b
+  replicas: 1
+  # The g6.xlarge has 4 vCPU and 16 GiB; the request leaves room for the node's own agents and
+  # the device plugin, and the memory is what loading the bf16 weights needs on the host.
+  resources:
+    requests:
+      cpu: "3"
+      memory: 10Gi
+    limits:
+      nvidia.com/gpu: 1
+  nodeSelector:
+    ballast.dev/pool: serve-gpu
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+scaler:
+  enabled: false
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system

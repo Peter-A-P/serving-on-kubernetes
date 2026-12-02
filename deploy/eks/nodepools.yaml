@@ -45,6 +45,9 @@ spec:
     metadata:
       labels:
         ballast.dev/pool: serve-gpu
+        # The NVIDIA device plugin's chart schedules only on nodes with this label (or the
+        # ones node-feature-discovery adds, which this cluster does not run).
+        nvidia.com/gpu.present: "true"
     spec:
       nodeClassRef:
         group: karpenter.k8s.aws

@@ -119,9 +119,9 @@ The check also lists **residue**: the project's VPCs and interfaces, which cost 
 block the next destroy; it must be zero only at the end of the project. It never touches the kept
 caches.
 
-While the GPU quota is zero, sessions use `values-eks-mock.yaml`: the mock server on
-Karpenter's `serve-cpu` pool, scaled by KEDA, which tests every part of the session on real
-AWS for well under a dollar an hour. Nothing timed in such a session is reported.
+A CPU session (`values-eks-mock.yaml`) runs the mock server on Karpenter's `serve-cpu` pool,
+scaled by KEDA, which tests every part of the session on real AWS for well under a dollar an
+hour. Nothing timed in such a session is reported. A GPU session is section 8.
 
 What a CPU session costs, a rough estimate written 2026-11-19 from list prices as last known
 (EKS from PLAN.md 2.7; the instance prices not re-read today; the dated price file
@@ -164,3 +164,24 @@ ScaledObject, and points the replay Job at the interceptor instead of the Servic
 session with `values-eks-mock-zero.yaml` (CPU) and replay with the same values file. On k3d,
 `helm upgrade ballast deploy/helm/ballast -n ballast -f deploy/helm/ballast/values-k3d-zero.yaml`.
 Why it is built this way is in PLAN.md 2.6.
+
+## 8. A GPU session: vLLM on an L4
+
+The account's G and VT quota in us-east-1 is 8 vCPU on demand and 8 on spot (PLAN.md 2.7):
+four g6.xlarge in all, of which the `serve-gpu` pool uses three at most.
+
+Open a session with `values: values-eks-l4.yaml` and a larger estimate (a g6.xlarge is about
+US$0.80 an hour on demand, US$0.35 to 0.45 on spot, as last read; three hours with the rest of
+the session is about US$4). The open:
+
+- copies vLLM's image (`vllm/vllm-openai` v0.30.0, 06's version, pinned by digest in
+  `deploy/versions.env`) into the `ballast/vllm` ECR repository, once, with skopeo; every later
+  session finds it there. Nodes pull it in-region, never from Docker Hub;
+- installs the NVIDIA device plugin, which runs only on GPU nodes;
+- starts one vLLM replica of 06's 2B, at the Hugging Face revision pinned in `values.yaml`,
+  with 06's command line (`tests/test_vllm_args.py` checks the chart against 06's code).
+  Karpenter launches the g6.xlarge for it. The weights come from the Hugging Face hub, the
+  cold-start arm a tutorial would use; the other three arms (PLAN.md 2.8) come later.
+
+The chart install waits up to 30 minutes for the replica to be ready: a node, an 8.7 GB image
+and about 10 GB of weights. The replay then runs as in section 6, with the same values file.

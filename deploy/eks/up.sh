@@ -43,7 +43,15 @@ CLUSTER="$CLUSTER" NODE_ROLE="$NODE_ROLE" envsubst '${CLUSTER} ${NODE_ROLE}' \
 
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts >/dev/null
 helm repo add kedacore https://kedacore.github.io/charts >/dev/null
+helm repo add nvdp https://nvidia.github.io/k8s-device-plugin >/dev/null
 helm repo update >/dev/null
+
+# The NVIDIA device plugin, so a GPU node advertises nvidia.com/gpu and the vLLM pod can ask
+# for it. The EKS AL2023 NVIDIA image has the driver but not the plugin. A DaemonSet on the
+# serve-gpu pool's nodes only (its chart's default affinity, matched by nodepools.yaml's label,
+# and its default toleration of the GPU taint); on a CPU session it runs nowhere.
+helm upgrade --install nvidia-device-plugin nvdp/nvidia-device-plugin \
+  --version "$DEVICE_PLUGIN_CHART" --namespace kube-system --wait
 
 # The same Prometheus as on k3d (deploy/k3d/up.sh), pinned to the system node.
 helm upgrade --install prometheus prometheus-community/prometheus \
