@@ -215,6 +215,10 @@ hour for tuning). The result goes to `seal/scaler.json` before week 3's first me
   (two g6.xlarge at once); spot G and VT is still 0. GPU sessions can start on demand. Three
   replicas (configuration B, and C's maxReplicas) need 12 vCPU, so they wait on the spot
   request or a further on-demand increase; the scaler is not frozen until that is settled.
+  Amended 2026-12-02: settled. AWS raised **spot G and VT to 8 vCPU in us-east-1** on
+  2026-12-01, on appeal (asked 12, granted 8). With 8 on demand that is four g6.xlarge in all:
+  the serve-gpu pool's three nodes fit as two on spot and the third on demand when spot is
+  full, B and C keep three replicas, and the reclaim experiment runs on real spot nodes.
 - **If AWS refuses the GPU quota in both regions**, the same sessions run on GKE (same L4
   card), then on AKS (nearest card, its own baseline), before anything is simulated; the order
   and what changes are in section 9.

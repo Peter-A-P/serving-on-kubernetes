@@ -3,7 +3,8 @@
 #
 # - serve-gpu: g6.xlarge (one L4), spot first with on-demand as the fallback (PLAN.md 2.6,
 #   configuration C). Tainted so only the server lands there. Capped at three nodes, which is
-#   the scaler's maxReplicas and what the quota request asks for.
+#   the scaler's maxReplicas. The account's G and VT quota in us-east-1 is 8 vCPU spot and 8 on
+#   demand (2026-12-01), so at most two of the three are spot and the third falls back.
 # - serve-cpu: small CPU nodes for the mock server, used while the GPU quota is zero. Same
 #   shape of scaling, nothing reported from it.
 #
