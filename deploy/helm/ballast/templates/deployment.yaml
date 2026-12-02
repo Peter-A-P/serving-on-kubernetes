@@ -49,18 +49,48 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
           {{- else if eq $s.engine "vllm" }}
+          {{- $v := $s.vllm }}
+          command: ["vllm", "serve"]
           args:
-            - --model={{ $s.vllm.model }}
-            - --served-model-name={{ $s.servedModel }}
-            - --port={{ $s.port }}
-            - --max-num-seqs={{ $s.vllm.maxNumSeqs }}
-            - --max-model-len={{ $s.vllm.maxModelLen }}
-            {{- range $s.vllm.extraArgs }}
-            - {{ . }}
+            - {{ $v.model | quote }}
+            - --served-model-name
+            - {{ $s.servedModel | quote }}
+            - --port
+            - {{ $s.port | quote }}
+            - --max-model-len
+            - {{ $v.maxModelLen | quote }}
+            - --gpu-memory-utilization
+            - {{ $v.gpuMemoryUtilization | quote }}
+            - --seed
+            - {{ $v.seed | quote }}
+            - --enable-prefix-caching
+            - --generation-config
+            - auto
+            {{- if eq $v.format "bf16" }}
+            - --dtype
+            - bfloat16
+            {{- else if eq $v.format "gptq" }}
+            - --quantization
+            - compressed-tensors
+            {{- else }}
+            {{- fail (printf "server.vllm.format must be bf16 or gptq, got %q" $v.format) }}
+            {{- end }}
+            - --revision
+            - {{ required "server.vllm.revision pins the weights" $v.revision | quote }}
+            - --host
+            - 0.0.0.0
+            - --max-num-seqs
+            - {{ $v.maxNumSeqs | quote }}
+            {{- range $v.extraArgs }}
+            - {{ . | quote }}
             {{- end }}
           env:
             - name: VLLM_BATCH_INVARIANT
-              value: {{ ternary "1" "0" $s.vllm.batchInvariant | quote }}
+              value: {{ ternary "1" "0" $v.batchInvariant | quote }}
+          volumeMounts:
+            # vLLM's workers share tensors through /dev/shm; a container's default is 64 MiB.
+            - name: shm
+              mountPath: /dev/shm
           {{- else }}
           {{- fail (printf "server.engine must be mock or vllm, got %q" $s.engine) }}
           {{- end }}
@@ -73,3 +103,10 @@ spec:
           {{- with $s.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
+      {{- if eq $s.engine "vllm" }}
+      volumes:
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Gi
+      {{- end }}

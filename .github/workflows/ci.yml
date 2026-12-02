@@ -19,6 +19,10 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv sync --frozen
+      # tests/test_vllm_args.py renders the chart to compare vLLM's flags with 06's.
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy

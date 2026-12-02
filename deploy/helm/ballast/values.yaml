@@ -16,10 +16,21 @@ server:
     prefillMsPer1k: 20
     decodeMsPerToken: 10
     outputTokens: 24
+  # 06's command line (smallprint.serve.launch.vllm_argv, the flags every one of its numbers
+  # was measured with); tests/test_chart.py fails if the rendered arguments drift from it.
+  # Added here: the pinned revision, the host, and max-num-seqs, which sets when a request
+  # waits and so what the scaler sees.
   vllm:
     model: Peter-A-P/smallprint-2b
+    # The Hugging Face commit, so every replica and every cold-start arm loads the same bytes.
+    revision: 4eb4b9307cc0d55634581c7863a723ec8812d2bc
+    # bf16 (--dtype bfloat16) or gptq (--quantization compressed-tensors, 06's 7B).
+    format: bf16
+    maxModelLen: 10240
+    gpuMemoryUtilization: "0.9"
+    seed: 0
+    # The ceiling of 06's concurrency tests (1, 8, 32, 64); past it requests wait.
     maxNumSeqs: 64
-    maxModelLen: 8192
     # VLLM_BATCH_INVARIANT=1 (PLAN.md 2.5); off is what a team would deploy.
     batchInvariant: false
     extraArgs: []
