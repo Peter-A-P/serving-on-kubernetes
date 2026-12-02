@@ -4,6 +4,10 @@ kind: Deployment
 metadata:
   name: {{ include "ballast.name" . }}
   labels: {{- include "ballast.labels" . | nindent 4 }}
+  annotations:
+    # What the replay Job runs (.github/workflows/replay.yml reads it back): the CPU image,
+    # which is also the server's only for the mock.
+    ballast.dev/replay-image: {{ default $s.image .Values.replay.image | quote }}
 spec:
   {{- if not .Values.scaler.enabled }}
   replicas: {{ $s.replicas }}

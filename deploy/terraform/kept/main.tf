@@ -40,9 +40,10 @@ variable "region" {
 data "aws_caller_identity" "me" {}
 
 locals {
-  # One repository per image the sessions run: "cpu" (the mock server and the replay client)
-  # now; the engines as week 2 builds them (PLAN.md section 6).
-  repositories = ["cpu"]
+  # One repository per image the sessions run: "cpu" (the mock server and the replay client),
+  # "vllm" (vLLM's own image at 06's version, mirrored, deploy/versions.env); Triton and
+  # TensorRT-LLM as week 2 builds them (PLAN.md section 6).
+  repositories = ["cpu", "vllm"]
 }
 
 resource "aws_ecr_repository" "image" {

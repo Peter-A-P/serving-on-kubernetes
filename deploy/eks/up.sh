@@ -4,13 +4,17 @@
 # .github/workflows/session.yml; deploy/eks/down.sh undoes it before `terraform destroy`.
 #
 #   VALUES=values-eks-mock.yaml IMAGE=<ecr>/ballast/cpu:<tag> deploy/eks/up.sh
+#
+# IMAGE is the CPU image (the replay client, and the mock server); SERVER_IMAGE, if set, is the
+# server's own (vLLM's, mirrored into ECR).
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TF="$ROOT/deploy/terraform/session"
 NS=${NS:-ballast}
 VALUES=${VALUES:?set VALUES to a values file in deploy/helm/ballast}
-IMAGE=${IMAGE:?set IMAGE to the server image}
+IMAGE=${IMAGE:?set IMAGE to the CPU image}
+SERVER_IMAGE=${SERVER_IMAGE:-$IMAGE}
 # shellcheck source=SCRIPTDIR/../versions.env
 source "$ROOT/deploy/versions.env"
 
@@ -71,8 +75,8 @@ helm upgrade --install http-add-on kedacore/keda-add-ons-http \
 helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
   --namespace "$NS" --create-namespace \
   -f "$ROOT/deploy/helm/ballast/$VALUES" \
-  --set server.image="$IMAGE" \
-  --wait --timeout 20m
+  --set server.image="$SERVER_IMAGE" --set replay.image="$IMAGE" \
+  --wait --timeout 30m
 
 kubectl -n "$NS" get deploy,svc,scaledobject
 kubectl get nodepools,nodeclaims,nodes -o wide

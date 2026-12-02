@@ -83,12 +83,13 @@ jobs:
           cluster=$(terraform -chdir=deploy/terraform/session output -raw cluster_name)
           aws eks update-kubeconfig --name "$cluster" --region "$AWS_REGION" >/dev/null
           image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          replay_image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
           run="${CONFIGURATION,,}-${WINDOW}-${GITHUB_RUN_ID}"
           extra=()
           [ -n "$LIMIT_S" ] && extra+=(--set "replay.limitS=$LIMIT_S")
           helm template ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
             --show-only templates/replay-job.yaml \
-            --set server.image="$image" \
+            --set server.image="$image" --set replay.image="$replay_image" \
             --set replay.enabled=true --set replay.runName="$run" \
             --set replay.configuration="$CONFIGURATION" --set replay.window="$WINDOW" \
             --set replay.p="$P" --set replay.environment="$ENVIRONMENT" \

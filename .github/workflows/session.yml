@@ -88,6 +88,28 @@ jobs:
           fi
           echo "image=$repo:$tag" >> "$GITHUB_OUTPUT"
 
+      # A vLLM session serves vLLM's own image, copied once into ECR from its pinned digest
+      # (deploy/versions.env). skopeo streams the layers registry to registry: the runner's
+      # disk never holds the 8.7 GB.
+      - name: The vLLM image, mirrored once
+        id: server
+        env:
+          VALUES: ${{ inputs.values }}
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          if ! grep -Eq '^[[:space:]]+engine:[[:space:]]+vllm' "deploy/helm/ballast/$VALUES"; then
+            echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          source deploy/versions.env
+          repo=$(terraform -chdir=deploy/terraform/kept output -json repositories | jq -r .vllm)
+          if ! aws ecr describe-images --repository-name ballast/vllm --image-ids imageTag="$VLLM_TAG" >/dev/null 2>&1; then
+            aws ecr get-login-password | skopeo login --username AWS --password-stdin "${repo%%/*}"
+            skopeo copy --override-os linux --override-arch amd64 \
+              "docker://$VLLM_SOURCE" "docker://$repo:$VLLM_TAG"
+          fi
+          echo "image=$repo:$VLLM_TAG" >> "$GITHUB_OUTPUT"
+
       - name: terraform apply
         env:
           SESSION_ID: ${{ steps.lock.outputs.session_id }}
@@ -104,6 +126,7 @@ jobs:
         env:
           VALUES: ${{ inputs.values }}
           IMAGE: ${{ steps.image.outputs.image }}
+          SERVER_IMAGE: ${{ steps.server.outputs.image }}
         run: bash deploy/eks/up.sh
 
       # A session that failed to open must not be left half built. Only after the lock was
