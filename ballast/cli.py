@@ -211,9 +211,20 @@ def replay_cmd(
 
         for key in upload_run(out, upload, run_id):
             typer.echo(f"uploaded {key}")
+    # Send to last token, a failed request counted as never finishing (development read-out;
+    # the report computes its own numbers, with intervals, from records.jsonl).
+    import math
+
+    lat = sorted(r.done_s - r.sent_s if r.ok else math.inf for r in result.records)
+    pct = (
+        {q: lat[min(len(lat) - 1, math.ceil(q / 100 * len(lat)) - 1)] for q in (50, 95)}
+        if lat
+        else {}
+    )
     typer.echo(
         f"{run_id}: {len(result.records)} requests, {result.failed} failed, "
         f"max send lag {result.max_send_lag_s * 1000:.1f} ms, peak in flight {result.peak_in_flight}"
+        + (f", p50 {pct[50]:.2f} s, p95 {pct[95]:.2f} s" if pct else "")
         + (" (POOL-BOUND)" if result.pool_bound else "")
     )
 
