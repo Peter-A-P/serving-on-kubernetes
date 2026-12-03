@@ -15,7 +15,10 @@ What it imitates, and only that:
   plus `decode_ms_per_token` per generated token, so a long filing is slower than a short
   one and a full server queues;
 - a batch that slows as it fills: each token takes `decode_ms_per_running` longer for every
-  other request running beside it, as a GPU's decode step does (docs/mock.md has the L4's);
+  other request running beside it, as a GPU's decode step does, and `1 + prefill_stall` times
+  as long for each prompt being prefilled beside it; answer lengths spread around
+  `output_tokens` with lognormal sigma `work_sigma` (docs/mock.md has the L4's, the same as
+  ballast/tune/sim.py's);
 - an `x-ballast-replica` header naming the pod, so the client can record which replica
   answered.
 
@@ -27,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import random
 import socket
 import time
 import uuid
@@ -48,7 +52,9 @@ class MockSettings:
     prefill_ms_per_1k: float = 20.0
     decode_ms_per_token: float = 10.0
     decode_ms_per_running: float = 0.0
+    prefill_stall: float = 0.0
     output_tokens: int = 24
+    work_sigma: float = 0.0
     replica: str = field(default_factory=lambda: os.environ.get("HOSTNAME") or socket.gethostname())
 
     @classmethod
@@ -63,7 +69,9 @@ class MockSettings:
             prefill_ms_per_1k=num("MOCK_PREFILL_MS_PER_1K", 20.0),
             decode_ms_per_token=num("MOCK_DECODE_MS_PER_TOKEN", 10.0),
             decode_ms_per_running=num("MOCK_DECODE_MS_PER_RUNNING", 0.0),
+            prefill_stall=num("MOCK_PREFILL_STALL", 0.0),
             output_tokens=int(num("MOCK_OUTPUT_TOKENS", 24)),
+            work_sigma=num("MOCK_WORK_SIGMA", 0.0),
         )
 
 
@@ -73,7 +81,15 @@ class MockServer:
         self.slots = asyncio.Semaphore(settings.max_num_seqs)
         self.waiting = 0
         self.running = 0
+        self.prefilling = 0
         self.served = 0
+        self.rng = random.Random()
+
+    def output_tokens(self) -> int:
+        s = self.settings
+        if s.work_sigma <= 0:
+            return s.output_tokens
+        return max(1, round(s.output_tokens * self.rng.lognormvariate(0.0, s.work_sigma)))
 
     def prompt_tokens(self, body: dict[str, object]) -> int:
         messages = body.get("messages")
@@ -86,7 +102,7 @@ class MockServer:
         # tokenizer within a few percent; good enough for a mock's service time.
         return max(1, chars // 4)
 
-    async def _serve(self, prompt_tokens: int) -> AsyncIterator[str]:
+    async def _serve(self, prompt_tokens: int, n_out: int) -> AsyncIterator[str]:
         """Yield the answer in pieces, holding a slot for as long as the mock 'computes'."""
         s = self.settings
         self.waiting += 1
@@ -96,10 +112,15 @@ class MockServer:
             self.waiting -= 1
         self.running += 1
         try:
-            await asyncio.sleep(s.prefill_ms_per_1k * prompt_tokens / 1000 / 1000)
-            pieces = _split(ANSWER, s.output_tokens)
+            self.prefilling += 1
+            try:
+                await asyncio.sleep(s.prefill_ms_per_1k * prompt_tokens / 1000 / 1000)
+            finally:
+                self.prefilling -= 1
+            pieces = _split(ANSWER, n_out)
             for piece in pieces:
                 step = s.decode_ms_per_token + s.decode_ms_per_running * (self.running - 1)
+                step *= 1 + self.prefilling * s.prefill_stall
                 await asyncio.sleep(step / 1000)
                 yield piece
             self.served += 1
@@ -116,7 +137,7 @@ class MockServer:
         created = int(time.time())
         model = str(body.get("model") or self.settings.model)
         headers = {"x-ballast-replica": self.settings.replica}
-        n_out = self.settings.output_tokens
+        n_out = self.output_tokens()
         usage = {
             "prompt_tokens": prompt_tokens,
             "completion_tokens": n_out,
@@ -124,7 +145,7 @@ class MockServer:
         }
 
         if not body.get("stream"):
-            text = "".join([piece async for piece in self._serve(prompt_tokens)])
+            text = "".join([piece async for piece in self._serve(prompt_tokens, n_out)])
             return JSONResponse(
                 {
                     "id": rid,
@@ -160,7 +181,7 @@ class MockServer:
                 return f"data: {json.dumps(payload)}\n\n".encode()
 
             first = True
-            async for piece in self._serve(prompt_tokens):
+            async for piece in self._serve(prompt_tokens, n_out):
                 delta = {"role": "assistant", "content": piece} if first else {"content": piece}
                 first = False
                 yield chunk(delta, None)

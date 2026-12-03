@@ -28,7 +28,8 @@ From the quiet replay, close to one request at a time:
 Decode slows as the batch fills. Median ms a token by requests in flight when the request was
 sent (both replays, 1,080 requests): 21.5 at 0 to 1, 23.3 at 2 to 5, 28.2 at 6 to 11, 28.3 at
 12 to 19, 36.9 at 20 to 33. In flight at send is a rough proxy for the batch a request decodes
-in, so the slope is approximate: about 0.6 ms a token for each other request.
+in, so the slope is approximate: about 0.6 ms a token for each other request, if the batch
+were the only cause.
 
 ## The fit (`values-k3d-l4.yaml`)
 
@@ -37,13 +38,29 @@ in, so the slope is approximate: about 0.6 ms a token for each other request.
 | `maxNumSeqs` | 64 | vLLM's `--max-num-seqs` in `values.yaml` |
 | `prefillMsPer1k` | 110 | median time to first token per 1,000 of the mock's own token estimate (characters / 4, 1.26 times fewer than Gemma's count) |
 | `decodeMsPerToken` | 21.5 | median decode, one request at a time |
-| `decodeMsPerRunning` | 0.6 | the slope above |
+| `decodeMsPerRunning` | 0.3 | fitted with `prefillStall`, below |
+| `prefillStall` | 1.0 | each prompt prefilling beside a request makes its decode steps that much longer (vLLM's chunked prefill shares the step) |
 | `outputTokens` | 210 | median answer length |
+| `workSigma` | 0.09 | lognormal spread of answer length: puts the unloaded p95 at 1.16 times the median, as measured |
+
+The batch slope alone (0.6, no stall) matched the loaded median but not the tail: replaying the
+same two ramp and quiet minutes in the simulation (`ballast/tune/sim.py`, the same model) gave
+a p95 of 7.2 s against the 8.7 s measured. Prefill competing with decode is what fattens the
+tail when arrivals bunch, so the two were fitted together on a small grid against the four
+measured numbers:
+
+| | Measured | Fitted model |
+|---|---:|---:|
+| quiet, p 0.05: median, p95 | 4.77 s, 5.71 s | 4.97 s, 5.80 s |
+| ramp, p 0.1: median, p95 | 6.23 s, 8.71 s | 6.86 s, 8.54 s |
+
+The median comes out a tenth slow and the p95 within a fiftieth, which errs towards adding
+replicas sooner. The mock and the simulation share these values.
 
 ## What it does not imitate
 
 Prefix caching (the shared system prompt makes vLLM's prefill shorter and more variable than a
-linear cost), chunked prefill competing with decode, and answer lengths that vary. None of
+linear cost), and the exact way vLLM schedules a step. None of
 them moves the queue the scaler reads by much at these loads; the check is that a replay on
 k3d against the fitted mock and the same replay on the L4 give similar latency, which the
 week-2 tuning runs before freezing the thresholds.

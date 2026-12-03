@@ -49,6 +49,10 @@ spec:
               value: {{ $s.mock.decodeMsPerToken | quote }}
             - name: MOCK_DECODE_MS_PER_RUNNING
               value: {{ $s.mock.decodeMsPerRunning | default 0 | quote }}
+            - name: MOCK_PREFILL_STALL
+              value: {{ $s.mock.prefillStall | default 0 | quote }}
+            - name: MOCK_WORK_SIGMA
+              value: {{ $s.mock.workSigma | default 0 | quote }}
             - name: MOCK_OUTPUT_TOKENS
               value: {{ $s.mock.outputTokens | quote }}
             - name: HOSTNAME
