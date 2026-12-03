@@ -121,3 +121,30 @@ def test_the_middleware_is_mounted_from_the_chart() -> None:
     container = _container(doc)
     assert {"name": "PYTHONPATH", "value": "/opt/ballast"} in container["env"]
     assert any(m["mountPath"] == "/opt/ballast" for m in container["volumeMounts"])
+
+
+@pytest.mark.parametrize("source", ["hub", "s3", "disk"])
+def test_a_weight_arm_loads_the_fetched_directory_with_the_same_flags(source: str) -> None:
+    doc = _render(
+        f"server.weights.source={source}",
+        "server.weights.s3Uri=s3://bucket/prefix",
+    )
+    spec = doc["spec"]["template"]["spec"]
+    args = _container(doc)["args"]
+    assert args[0] == "/weights"
+    assert "--revision" not in args
+    # Everything else is the default arm's command line.
+    default = _container(_render())["args"]
+    rest = [a for a in default[1:]]
+    i = rest.index("--revision")
+    del rest[i : i + 2]
+    assert args[1:] == rest
+    (init,) = spec["initContainers"]
+    assert init["command"][:5] == ["ballast", "coldstart", "fetch", "--source", source]
+    volume = next(v for v in spec["volumes"] if v["name"] == "weights")
+    assert ("hostPath" in volume) == (source == "disk")
+
+
+def test_an_unknown_weight_source_is_refused() -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        _render("server.weights.source=nfs")

@@ -1,0 +1,155 @@
+# Cold starts inside an open session (PLAN.md 2.8, docs/coldstart.md). The session is opened
+# with values-eks-coldstart.yaml (no GPU replica at open). First the bake (deploy/eks/bake.sh):
+# the weight bucket, the weight snapshot and the baked machine image, each made once and kept;
+# then the arms' node pools. Then each arm as its own release of the chart, `n` starts one
+# after another on an empty pool of its own, two arms at a time (the GPU quota is 8 vCPU on
+# demand and 8 spot, four g6.xlarge in all). Bundles go to S3 under coldstart/ and to the run's
+# artifacts. Refuses to run without a live session lock.
+name: coldstart
+
+on:
+  workflow_dispatch:
+    inputs:
+      arms:
+        description: 'JSON list of arms: hub, s3, snapshot, baked'
+        default: '["hub", "s3", "snapshot", "baked"]'
+      n:
+        description: "Starts per arm in this run"
+        default: "5"
+
+concurrency:
+  group: coldstart
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+  BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+  VALUES: values-eks-coldstart.yaml
+
+jobs:
+  bake:
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: The weights, the snapshot and the baked image
+        run: |
+          tf() { terraform -chdir=deploy/terraform/session "$@"; }
+          tf init -input=false -backend-config="bucket=$BALLAST_STATE_BUCKET" \
+            -backend-config="region=$AWS_REGION" >/dev/null
+          export CLUSTER REGION WEIGHTS_BUCKET BAKE_PROFILE REPO REVISION VLLM_IMAGE CPU_IMAGE PLUGIN_IMAGE
+          CLUSTER=$(tf output -raw cluster_name)
+          NODE_ROLE=$(tf output -raw karpenter_node_role)
+          REGION=$AWS_REGION
+          WEIGHTS_BUCKET=$(tf output -raw weights_bucket)
+          BAKE_PROFILE=$(tf output -raw bake_instance_profile)
+          aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION" >/dev/null
+          REPO=$(yq '.server.vllm.model' deploy/helm/ballast/values.yaml)
+          REVISION=$(yq '.server.vllm.revision' deploy/helm/ballast/values.yaml)
+          VLLM_IMAGE=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          CPU_IMAGE=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
+          PLUGIN_IMAGE=$(kubectl -n kube-system get ds -l app.kubernetes.io/name=nvidia-device-plugin \
+            -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')
+          bash deploy/eks/bake.sh | tee bake.txt
+          eval "$(tail -1 bake.txt | tr ' ' '\n' | grep -E '^(snapshot_id|ami_id)=')"
+          # shellcheck disable=SC2016 # the single quotes name envsubst's variables on purpose
+          CLUSTER="$CLUSTER" NODE_ROLE="$NODE_ROLE" SNAPSHOT_ID="$snapshot_id" AMI_ID="$ami_id" \
+            envsubst '${CLUSTER} ${NODE_ROLE} ${SNAPSHOT_ID} ${AMI_ID}' \
+            < deploy/eks/coldstart-pools.yaml | kubectl apply -f -
+          kubectl get nodepools
+
+  arm:
+    needs: bake
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 118
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        arm: ${{ fromJSON(inputs.arms) }}
+    env:
+      ARM: ${{ matrix.arm }}
+      N: ${{ inputs.n }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: The arm's release
+        run: |
+          tf() { terraform -chdir=deploy/terraform/session "$@"; }
+          tf init -input=false -backend-config="bucket=$BALLAST_STATE_BUCKET" \
+            -backend-config="region=$AWS_REGION" >/dev/null
+          aws eks update-kubeconfig --name "$(tf output -raw cluster_name)" --region "$AWS_REGION" >/dev/null
+          bucket=$(tf output -raw weights_bucket)
+          repo=$(yq '.server.vllm.model' deploy/helm/ballast/values.yaml)
+          revision=$(yq '.server.vllm.revision' deploy/helm/ballast/values.yaml)
+          image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          cpu=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
+          extra=()
+          case "$ARM" in
+            hub) extra+=(--set server.weights.source=hub) ;;
+            s3) extra+=(--set server.weights.source=s3 --set server.serviceAccount=weights
+                        --set "server.weights.s3Uri=s3://$bucket/$repo/$revision") ;;
+            snapshot|baked) extra+=(--set server.weights.source=disk) ;;
+            *) echo "unknown arm $ARM" >&2; exit 1 ;;
+          esac
+          helm upgrade --install "cs-$ARM" deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
+            --set server.image="$image" --set replay.image="$cpu" --set replay.serviceAccount= \
+            --set server.replicas=0 --set "server.nodeSelector.ballast\.dev/pool=cs-$ARM" \
+            "${extra[@]}"
+      - name: The starts
+        run: uv run ballast coldstart run --arm "$ARM" --deployment "cs-$ARM-server" --pool "cs-$ARM" --n "$N" --out "coldstart/$ARM"
+      - name: Keep the bundles
+        if: always()
+        run: |
+          aws s3 cp --recursive "coldstart/$ARM" "s3://$BALLAST_RESULTS_BUCKET/coldstart/$GITHUB_RUN_ID/$ARM/" || true
+          uv run ballast coldstart table "coldstart/$ARM" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coldstart-${{ github.run_id }}-${{ matrix.arm }}
+          path: coldstart/
+      - name: Leave no GPU node behind
+        if: always()
+        run: |
+          kubectl -n ballast scale deploy "cs-$ARM-server" --replicas=0 || true
+          kubectl delete nodeclaims -l "karpenter.sh/nodepool=cs-$ARM" --wait=false || true
+          helm uninstall "cs-$ARM" -n ballast || true

@@ -1,0 +1,29 @@
+# The cold-start session (PLAN.md 2.8, docs/coldstart.md): values-eks-l4.yaml with no replica
+# at open, so no GPU node runs until an arm asks for one. Each arm is its own release of the
+# chart with this file and the arm's weight source and node pool on top
+# (.github/workflows/coldstart.yml).
+server:
+  engine: vllm
+  imagePullPolicy: IfNotPresent
+  servedModel: smallprint-2b
+  replicas: 0
+  # The g6.xlarge has 4 vCPU and 16 GiB; the request leaves room for the node's own agents and
+  # the device plugin, and the memory is what loading the bf16 weights needs on the host.
+  resources:
+    requests:
+      cpu: "3"
+      memory: 10Gi
+    limits:
+      nvidia.com/gpu: 1
+  nodeSelector:
+    ballast.dev/pool: serve-gpu
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+scaler:
+  enabled: false
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system

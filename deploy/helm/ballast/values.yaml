@@ -37,6 +37,19 @@ server:
     # VLLM_BATCH_INVARIANT=1 (PLAN.md 2.5); off is what a team would deploy.
     batchInvariant: false
     extraArgs: []
+  # Where the weights come from (PLAN.md 2.8, the cold-start arms). "" is vLLM fetching them
+  # itself from the hub at the pinned revision. hub, s3 and disk put them in /weights first,
+  # in an init container on the CPU image (`ballast coldstart fetch`), and vLLM loads that
+  # directory under the same served name: the arms differ only in where the bytes come from.
+  weights:
+    source: ""
+    # s3: the kept weight bucket's copy of the pinned revision (deploy/eks/bake.sh fills it).
+    s3Uri: ""
+    # disk: where the node's user data mounts the weight volume (deploy/eks/coldstart-pools.yaml).
+    hostPath: /opt/ballast/weights
+  # The server pod's service account, when it needs AWS (the s3 arm: deploy/terraform/session,
+  # weights.tf binds `weights` to read the weight bucket). "" is the namespace's default.
+  serviceAccount: ""
   resources: {}
   nodeSelector: {}
   tolerations: []
@@ -110,6 +123,7 @@ replay:
   limitS: ""
   # s3://<results bucket>/runs, set by the workflow; empty on k3d.
   upload: ""
+  # "" in a release that only serves (a cold-start arm beside the session's own release).
   serviceAccount: replay
   nodeSelector: {}
   resources:

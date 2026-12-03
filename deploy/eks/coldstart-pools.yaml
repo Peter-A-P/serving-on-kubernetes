@@ -1,0 +1,227 @@
+# The cold-start arms' node pools (PLAN.md 2.8), applied by .github/workflows/coldstart.yml
+# with ${CLUSTER}, ${NODE_ROLE}, ${SNAPSHOT_ID} and ${AMI_ID} filled in (deploy/eks/bake.sh makes
+# the last two). One pool per arm, one node each, so a start always launches a new node and
+# two arms can run side by side without sharing one.
+#
+# - cs-hub, cs-s3: the session's own node class (deploy/eks/nodepools.yaml).
+# - cs-snapshot: the same AMI, with a second volume restored from the weight snapshot.
+# - cs-baked: the baked machine image: the weight volume and the images already on it.
+#
+# The weight volume is mounted by the user data below at /opt/ballast/weights, read-only; the
+# chart's disk arm waits for the manifest there. A volume restored from a snapshot loads its
+# blocks from S3 on first read (no Fast Snapshot Restore, which bills by the hour), and that
+# cost lands in vLLM's load, where it happens.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: serve-snapshot
+spec:
+  role: ${NODE_ROLE}
+  amiSelectorTerms:
+    - alias: al2023@latest
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  associatePublicIPAddress: true
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 100Gi
+        volumeType: gp3
+        deleteOnTermination: true
+    - deviceName: /dev/xvdb
+      ebs:
+        snapshotID: ${SNAPSHOT_ID}
+        volumeSize: 20Gi
+        volumeType: gp3
+        deleteOnTermination: true
+  userData: |
+    MIME-Version: 1.0
+    Content-Type: multipart/mixed; boundary="BOUNDARY"
+
+    --BOUNDARY
+    Content-Type: text/x-shellscript; charset="us-ascii"
+
+    #!/bin/bash
+    mkdir -p /opt/ballast/weights
+    for i in $(seq 1 120); do [ -e /dev/xvdb ] && break; sleep 1; done
+    mount -o ro /dev/xvdb /opt/ballast/weights
+
+    --BOUNDARY--
+  tags:
+    project: ballast
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: serve-baked
+spec:
+  role: ${NODE_ROLE}
+  amiFamily: AL2023
+  amiSelectorTerms:
+    - id: ${AMI_ID}
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: ${CLUSTER}
+  associatePublicIPAddress: true
+  # The root volume as the other classes have it; the weight volume (/dev/xvdb) comes from
+  # the machine image's own mapping.
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 100Gi
+        volumeType: gp3
+        deleteOnTermination: true
+  userData: |
+    MIME-Version: 1.0
+    Content-Type: multipart/mixed; boundary="BOUNDARY"
+
+    --BOUNDARY
+    Content-Type: text/x-shellscript; charset="us-ascii"
+
+    #!/bin/bash
+    mkdir -p /opt/ballast/weights
+    for i in $(seq 1 120); do [ -e /dev/xvdb ] && break; sleep 1; done
+    mount -o ro /dev/xvdb /opt/ballast/weights
+
+    --BOUNDARY--
+  tags:
+    project: ballast
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: cs-hub
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: cs-hub
+        nvidia.com/gpu.present: "true"
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 720h
+  limits:
+    cpu: "4"
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: cs-s3
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: cs-s3
+        nvidia.com/gpu.present: "true"
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 720h
+  limits:
+    cpu: "4"
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: cs-snapshot
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: cs-snapshot
+        nvidia.com/gpu.present: "true"
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve-snapshot
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 720h
+  limits:
+    cpu: "4"
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: cs-baked
+spec:
+  template:
+    metadata:
+      labels:
+        ballast.dev/pool: cs-baked
+        nvidia.com/gpu.present: "true"
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: serve-baked
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["spot", "on-demand"]
+      taints:
+        - key: nvidia.com/gpu
+          value: "true"
+          effect: NoSchedule
+      expireAfter: 720h
+  limits:
+    cpu: "4"
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 60s

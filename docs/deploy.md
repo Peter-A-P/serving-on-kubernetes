@@ -185,3 +185,16 @@ the session is about US$4). The open:
 
 The chart install waits up to 30 minutes for the replica to be ready: a node, an 8.7 GB image
 and about 10 GB of weights. The replay then runs as in section 6, with the same values file.
+
+## 9. A cold-start session
+
+Open a session with `values: values-eks-coldstart.yaml`: the L4 values with no replica, so no
+GPU node runs until an arm asks for one. Then run the `coldstart` workflow with the arms and
+the number of starts per arm. It bakes first (`deploy/eks/bake.sh`, once per input; the
+weights in the kept bucket, the weight snapshot and the baked machine image stay between
+sessions as kept resources), applies the arms' node pools (`deploy/eks/coldstart-pools.yaml`),
+and runs the arms two at a time. Each bundle lands in the results bucket under
+`coldstart/<run id>/<arm>/`; `ballast coldstart table <dir>` prints the intervals. What is
+measured and why is in docs/coldstart.md. Close the session as always; the check lists the
+snapshot and the machine image as kept, and they must be gone at the end of the project
+(`teardown check --final`).

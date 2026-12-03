@@ -24,11 +24,37 @@ spec:
         prometheus.io/path: /metrics
     spec:
       terminationGracePeriodSeconds: {{ $s.terminationGracePeriodSeconds }}
+      {{- with $s.serviceAccount }}
+      serviceAccountName: {{ . }}
+      {{- end }}
       {{- with $s.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with $s.tolerations }}
       tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- $w := $s.weights.source }}
+      {{- if $w }}
+      {{- if not (has $w (list "hub" "s3" "disk")) }}
+      {{- fail (printf "server.weights.source must be hub, s3, disk or empty, got %q" $w) }}
+      {{- end }}
+      initContainers:
+        # The cold-start arm's weights, in /weights before vLLM starts (ballast/coldstart/fetch.py).
+        - name: weights
+          image: {{ default $s.image .Values.replay.image }}
+          imagePullPolicy: {{ $s.imagePullPolicy }}
+          command: ["ballast", "coldstart", "fetch", "--source", {{ $w | quote }}, "--dest", "/weights",
+                    "--repo", {{ $s.vllm.model | quote }}, "--revision", {{ $s.vllm.revision | quote }}
+                    {{- if eq $w "s3" }}, "--s3-uri", {{ required "server.weights.s3Uri for the s3 arm" $s.weights.s3Uri | quote }}{{ end }}]
+          volumeMounts:
+            - name: weights
+              mountPath: /weights
+              {{- if eq $w "disk" }}
+              readOnly: true
+              # The node's user data mounts the volume; a mount that lands after the pod
+              # starts must still reach it.
+              mountPropagation: HostToContainer
+              {{- end }}
       {{- end }}
       containers:
         - name: server
@@ -65,7 +91,7 @@ spec:
           {{- $v := $s.vllm }}
           command: ["vllm", "serve"]
           args:
-            - {{ $v.model | quote }}
+            - {{ ternary "/weights" $v.model (ne $w "") | quote }}
             - --served-model-name
             - {{ $s.servedModel | quote }}
             - --port
@@ -88,8 +114,10 @@ spec:
             {{- else }}
             {{- fail (printf "server.vllm.format must be bf16 or gptq, got %q" $v.format) }}
             {{- end }}
+            {{- if not $w }}
             - --revision
             - {{ required "server.vllm.revision pins the weights" $v.revision | quote }}
+            {{- end }}
             - --host
             - 0.0.0.0
             - --max-num-seqs
@@ -116,6 +144,14 @@ spec:
             # vLLM's workers share tensors through /dev/shm; a container's default is 64 MiB.
             - name: shm
               mountPath: /dev/shm
+            {{- if $w }}
+            - name: weights
+              mountPath: /weights
+              readOnly: true
+              {{- if eq $w "disk" }}
+              mountPropagation: HostToContainer
+              {{- end }}
+            {{- end }}
           {{- else }}
           {{- fail (printf "server.engine must be mock or vllm, got %q" $s.engine) }}
           {{- end }}
@@ -137,4 +173,14 @@ spec:
         - name: middleware
           configMap:
             name: {{ include "ballast.name" . }}-middleware
+        {{- if eq $w "disk" }}
+        - name: weights
+          hostPath:
+            path: {{ $s.weights.hostPath }}
+            type: DirectoryOrCreate
+        {{- else if $w }}
+        - name: weights
+          emptyDir:
+            sizeLimit: 40Gi
+        {{- end }}
       {{- end }}
