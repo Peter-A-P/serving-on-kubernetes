@@ -45,7 +45,10 @@ jobs:
     if: inputs.action == 'open'
     runs-on: ubuntu-latest
     environment: aws
-    timeout-minutes: 60
+    # Room for the worst case: terraform (15 min), a GPU rollout's 30-minute wait, then the
+    # undo (20 min). A job that hits this limit is cancelled, and a cancelled job skips the
+    # undo, leaving the cluster to the watchdog at lock expiry.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -56,7 +59,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-          role-duration-seconds: 3600
+          role-duration-seconds: 7200
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.3
