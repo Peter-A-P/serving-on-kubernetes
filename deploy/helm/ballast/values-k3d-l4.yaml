@@ -1,0 +1,17 @@
+# The mock fitted to one L4 serving 06's 2B with vLLM (docs/mock.md): what the scaler is tuned
+# against on k3d at the end of week 2 (PLAN.md section 6, amended 2026-11-22). Development
+# only; nothing timed on k3d is reported (CLAUDE.md).
+server:
+  engine: mock
+  image: ballast-cpu:dev
+  mock:
+    # vLLM's --max-num-seqs in values.yaml: past 64 running, a request waits.
+    maxNumSeqs: 64
+    # Per 1,000 of the mock's own token estimate (characters / 4), which is 1.26 times fewer
+    # than Gemma's tokenizer counts; 112 ms was the L4's median time to first token per 1,000.
+    prefillMsPer1k: 110
+    decodeMsPerToken: 21.5
+    decodeMsPerRunning: 0.6
+    outputTokens: 210
+scaler:
+  enabled: true

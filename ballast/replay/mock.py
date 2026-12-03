@@ -14,6 +14,8 @@ What it imitates, and only that:
 - a service time of `prefill_ms_per_1k` per thousand prompt characters' worth of tokens
   plus `decode_ms_per_token` per generated token, so a long filing is slower than a short
   one and a full server queues;
+- a batch that slows as it fills: each token takes `decode_ms_per_running` longer for every
+  other request running beside it, as a GPU's decode step does (docs/mock.md has the L4's);
 - an `x-ballast-replica` header naming the pod, so the client can record which replica
   answered.
 
@@ -45,6 +47,7 @@ class MockSettings:
     max_num_seqs: int = 4
     prefill_ms_per_1k: float = 20.0
     decode_ms_per_token: float = 10.0
+    decode_ms_per_running: float = 0.0
     output_tokens: int = 24
     replica: str = field(default_factory=lambda: os.environ.get("HOSTNAME") or socket.gethostname())
 
@@ -59,6 +62,7 @@ class MockSettings:
             max_num_seqs=int(num("MOCK_MAX_NUM_SEQS", 4)),
             prefill_ms_per_1k=num("MOCK_PREFILL_MS_PER_1K", 20.0),
             decode_ms_per_token=num("MOCK_DECODE_MS_PER_TOKEN", 10.0),
+            decode_ms_per_running=num("MOCK_DECODE_MS_PER_RUNNING", 0.0),
             output_tokens=int(num("MOCK_OUTPUT_TOKENS", 24)),
         )
 
@@ -95,7 +99,8 @@ class MockServer:
             await asyncio.sleep(s.prefill_ms_per_1k * prompt_tokens / 1000 / 1000)
             pieces = _split(ANSWER, s.output_tokens)
             for piece in pieces:
-                await asyncio.sleep(s.decode_ms_per_token / 1000)
+                step = s.decode_ms_per_token + s.decode_ms_per_running * (self.running - 1)
+                await asyncio.sleep(step / 1000)
                 yield piece
             self.served += 1
         finally:

@@ -55,3 +55,33 @@ def test_queue_and_metrics() -> None:
     assert events[-1] == "data: [DONE]"
     usage = json.loads(events[-2].removeprefix("data: "))
     assert usage["usage"]["completion_tokens"] == 10
+
+
+async def _two_together(per_running: float) -> float:
+    settings = MockSettings(
+        max_num_seqs=2,
+        prefill_ms_per_1k=0,
+        decode_ms_per_token=20,
+        decode_ms_per_running=per_running,
+        output_tokens=20,
+    )
+    transport = httpx.ASGITransport(app=app(settings))
+    body = {"model": "mock", "messages": [{"role": "user", "content": "x"}], "stream": True}
+    async with httpx.AsyncClient(transport=transport, base_url="http://mock") as client:
+
+        async def one() -> None:
+            async with client.stream("POST", "/v1/chat/completions", json=body) as r:
+                async for _ in r.aiter_lines():
+                    pass
+
+        start = asyncio.get_running_loop().time()
+        await asyncio.gather(one(), one())
+        return asyncio.get_running_loop().time() - start
+
+
+def test_a_fuller_batch_decodes_slower() -> None:
+    # Two requests side by side, 20 tokens each: 20 ms a token when the batch does not slow,
+    # 20 + 40 ms with one beside it, so three times as long.
+    alone = asyncio.run(_two_together(0))
+    shared = asyncio.run(_two_together(40))
+    assert shared > 2 * alone

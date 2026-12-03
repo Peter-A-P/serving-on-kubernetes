@@ -15,6 +15,9 @@ server:
     maxNumSeqs: 4
     prefillMsPer1k: 20
     decodeMsPerToken: 10
+    # Extra milliseconds a token for each other request in the batch (0: a mock that never
+    # slows). values-k3d-l4.yaml has the L4's.
+    decodeMsPerRunning: 0
     outputTokens: 24
   # 06's command line (smallprint.serve.launch.vllm_argv, the flags every one of its numbers
   # was measured with); tests/test_chart.py fails if the rendered arguments drift from it.
