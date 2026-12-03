@@ -358,6 +358,22 @@ def scaler_seal_cmd(
     typer.echo(json.dumps(out, indent=2, sort_keys=True))
 
 
+@scaler_app.command("tune")
+def scaler_tune_cmd(
+    startup: list[float] = typer.Option(
+        [300.0, 1020.0], help="Cold starts to simulate, s; the rule picks at the slowest."
+    ),
+    out: Path = typer.Option(Path("tune/search.json")),
+) -> None:
+    """Search the thresholds in simulation over the tuning hours (ballast/tune/search.py)."""
+    from ballast.tune import search
+
+    hours = search.tuning_arrivals(TUNE, TUNE.with_name("arrivals.npz"))
+    result = search.search(hours, startup)
+    search.write(result, out)
+    typer.echo(f"{out}: chosen {result['chosen']}")
+
+
 @scaler_app.command("check")
 def scaler_check_cmd() -> None:
     """Fail if the chart's scaler differs from the seal."""

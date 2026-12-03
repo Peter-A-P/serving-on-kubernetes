@@ -85,3 +85,13 @@ def test_a_fuller_batch_decodes_slower() -> None:
     alone = asyncio.run(_two_together(0))
     shared = asyncio.run(_two_together(40))
     assert shared > 2 * alone
+
+
+def test_a_starting_replica_is_not_ready() -> None:
+    async def health(startup_s: float) -> int:
+        transport = httpx.ASGITransport(app=app(MockSettings(startup_s=startup_s)))
+        async with httpx.AsyncClient(transport=transport, base_url="http://mock") as client:
+            return (await client.get("/health")).status_code
+
+    assert asyncio.run(health(600)) == 503
+    assert asyncio.run(health(0)) == 200

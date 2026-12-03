@@ -15,5 +15,9 @@ server:
     prefillStall: 1.0
     outputTokens: 210
     workSigma: 0.09
+    # A new replica's cold start, as ballast/tune/search.py simulates the slower of two: the
+    # first GPU session's replica was ready 17 minutes after it was asked for (weights from the
+    # Hugging Face hub, PLAN.md 2.8's slowest arm).
+    startupS: 1020
 scaler:
   enabled: true

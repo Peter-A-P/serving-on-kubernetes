@@ -53,6 +53,8 @@ spec:
               value: {{ $s.mock.prefillStall | default 0 | quote }}
             - name: MOCK_WORK_SIGMA
               value: {{ $s.mock.workSigma | default 0 | quote }}
+            - name: MOCK_STARTUP_S
+              value: {{ $s.mock.startupS | default 0 | quote }}
             - name: MOCK_OUTPUT_TOKENS
               value: {{ $s.mock.outputTokens | quote }}
             - name: HOSTNAME

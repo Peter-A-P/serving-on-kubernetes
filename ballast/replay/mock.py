@@ -19,6 +19,9 @@ What it imitates, and only that:
   as long for each prompt being prefilled beside it; answer lengths spread around
   `output_tokens` with lognormal sigma `work_sigma` (docs/mock.md has the L4's, the same as
   ballast/tune/sim.py's);
+- a cold start: `/health` answers 503 for `startup_s` after the process starts, so a new
+  replica takes as long to join the Service as a GPU replica does (a node, the image, the
+  weights, the load), and the scaler sees that delay on k3d;
 - an `x-ballast-replica` header naming the pod, so the client can record which replica
   answered.
 
@@ -55,6 +58,7 @@ class MockSettings:
     prefill_stall: float = 0.0
     output_tokens: int = 24
     work_sigma: float = 0.0
+    startup_s: float = 0.0
     replica: str = field(default_factory=lambda: os.environ.get("HOSTNAME") or socket.gethostname())
 
     @classmethod
@@ -72,6 +76,7 @@ class MockSettings:
             prefill_stall=num("MOCK_PREFILL_STALL", 0.0),
             output_tokens=int(num("MOCK_OUTPUT_TOKENS", 24)),
             work_sigma=num("MOCK_WORK_SIGMA", 0.0),
+            startup_s=num("MOCK_STARTUP_S", 0.0),
         )
 
 
@@ -84,6 +89,7 @@ class MockServer:
         self.prefilling = 0
         self.served = 0
         self.rng = random.Random()
+        self.started = time.monotonic()
 
     def output_tokens(self) -> int:
         s = self.settings
@@ -218,6 +224,8 @@ class MockServer:
         )
 
     async def health(self, request: Request) -> Response:
+        if time.monotonic() - self.started < self.settings.startup_s:
+            return PlainTextResponse("starting", status_code=503)
         return PlainTextResponse("ok")
 
 
