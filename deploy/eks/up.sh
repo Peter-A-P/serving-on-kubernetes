@@ -80,11 +80,27 @@ helm upgrade --install http-add-on kedacore/keda-add-ons-http \
   --set interceptor.nodeSelector."$SYSTEM" \
   --wait
 
-helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
+# What the cluster looked like when the server did not come up, printed before the failed
+# open's undo destroys it: the only record of why (the first GPU session left none).
+diagnose() {
+  echo "::group::why the server is not ready"
+  kubectl get nodeclaims,nodes -o wide || true
+  kubectl -n "$NS" get pods -o wide || true
+  kubectl -n "$NS" describe pods -l app.kubernetes.io/name=ballast-server | tail -60 || true
+  kubectl -n "$NS" logs -l app.kubernetes.io/name=ballast-server --tail=80 --all-containers || true
+  kubectl -n kube-system get pods -l app.kubernetes.io/name=nvidia-device-plugin -o wide || true
+  kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true
+  echo "::endgroup::"
+}
+
+if ! helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
   --namespace "$NS" --create-namespace \
   -f "$ROOT/deploy/helm/ballast/$VALUES" \
   --set server.image="$SERVER_IMAGE" --set replay.image="$IMAGE" \
-  --wait --timeout 30m
+  --wait --timeout 30m; then
+  diagnose
+  exit 1
+fi
 
 kubectl -n "$NS" get deploy,svc,scaledobject
 kubectl get nodepools,nodeclaims,nodes -o wide

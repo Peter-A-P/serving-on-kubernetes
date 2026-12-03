@@ -9,6 +9,7 @@ metadata:
     # which is also the server's only for the mock.
     ballast.dev/replay-image: {{ default $s.image .Values.replay.image | quote }}
 spec:
+  progressDeadlineSeconds: {{ $s.progressDeadlineSeconds }}
   {{- if not .Values.scaler.enabled }}
   replicas: {{ $s.replicas }}
   {{- end }}
