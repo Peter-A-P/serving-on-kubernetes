@@ -123,7 +123,8 @@ def simulate(
     order = np.sort(np.asarray(arrivals_s, dtype=np.float64))
     n = order.shape[0]
     latency = np.full(n, np.inf)
-    work = server.output_tokens * rng.lognormal(0.0, server.work_sigma, n)
+    work = np.asarray(rng.lognormal(0.0, server.work_sigma, size=n), dtype=np.float64)
+    work *= server.output_tokens
     replicas = [_Replica(asked_s=0.0, ready_s=0.0) for _ in range(scaler.min_replicas)]
     events: list[tuple[float, int]] = [(0.0, scaler.min_replicas)]
     proposals: deque[tuple[float, int]] = deque()
