@@ -1,0 +1,19 @@
+{
+  "basis": "Three unsealed tuning hours (tune/windows.json, seed 20261203) at p 0.03: searched in simulation (tune/search.json), confirmed on k3d against the fitted mock within 7% on p95 and 3% on replica-hours (docs/tuning.md)",
+  "digest": "2b7f5d09aac7b31d62b14330341613e31e3554ac7656febec2f94fa54a906e37",
+  "scaler": {
+    "activationThreshold": 0,
+    "cooldownPeriod": 300,
+    "maxReplicas": 3,
+    "minReplicas": 1,
+    "pollingInterval": 15,
+    "runningThreshold": 8,
+    "scaleDownPeriodSeconds": 120,
+    "scaleDownPods": 1,
+    "scaleDownStabilizationSeconds": 300,
+    "scaleUpPeriodSeconds": 30,
+    "scaleUpPods": 1,
+    "threshold": 1
+  },
+  "sealed_on": "2026-12-03"
+}

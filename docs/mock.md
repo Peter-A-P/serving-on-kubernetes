@@ -68,5 +68,9 @@ week-2 tuning runs before freezing the thresholds.
 One consequence for the scaler: at about 2 requests a second one L4 had 11 requests in flight
 and none waiting, because vLLM runs up to 64 at once. `vllm:num_requests_waiting` stays at
 zero until a replica is full, so a threshold on it adds a replica only once latency has
-already grown. Whether to scale on waiting requests, running requests or both is part of the
-week-2 tuning.
+already grown. C therefore scales on running requests first (PLAN.md 2.6, amended
+2026-12-03; docs/tuning.md).
+
+Until 2026-12-03 the mock stopped decoding at the length of its 36-character canned answer, so
+every k3d replay before then ran answers of at most 36 tokens. The k3d confirmation of the
+scaler caught it (docs/tuning.md); a test now holds the full token count.
