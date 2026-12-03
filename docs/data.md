@@ -116,6 +116,26 @@ for another seal, and the schedule builder checks each window's count against th
 A test shows that schedules from the extract and from the full trace are identical. The rows
 are the trace's own, redistributed under its CC BY 4.0 licence with the attribution above.
 
+### The tuning hours
+
+The scaler is tuned on three other hours of the same trace (PLAN.md 2.6, amended 2026-11-22),
+chosen on 2026-12-03 by `ballast windows tune`: the same three rules as the sealed windows,
+with the three sealed hours struck out first, under a seed of their own (20261203). The file is
+`tune/windows.json`, with its arrivals cut beside it in `tune/arrivals.npz` (2,478,519 bytes,
+415,963 rows) and the same sidecar checks as the seal's extract.
+
+| Tuning hour | Start (UTC) | Arrivals | Mean rate |
+|---|---|---:|---:|
+| busiest | 2024-05-14 18:00 | 298,181 | 82.83/s |
+| ramp | 2024-05-16 12:00 | 96,475 | 26.80/s |
+| quiet | 2024-05-12 12:00 | 21,307 | 5.92/s |
+
+The quiet tuning hour is the hour after the sealed quiet window; the rule allows it (it is a
+different hour, with different arrivals), and it is the trace's own night, which is what the
+quiet rule asks for. The replay refuses a measured run on the tuning hours, and refuses any
+window outside the seal that overlaps a sealed hour, so a sealed hour is never replayed for
+tuning (`ballast.trace.windows.refuse_sealed`).
+
 ## 06's test filings
 
 The requests are 06's 705 post-cutoff test filings (`Peter-A-P/smallprint-sec-extraction` on

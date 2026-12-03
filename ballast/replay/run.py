@@ -36,6 +36,8 @@ from ballast.trace.thin import shape
 
 PROJECT = "serving-on-kubernetes"
 PROVIDER = "served"
+#: The seal, relative to the working directory as everywhere (the repository, or /app in the image).
+SEAL = Path("seal/windows.json")
 
 
 def write_gateway_config(directory: Path, base_url: str, timeout_s: float) -> Path:
@@ -119,6 +121,11 @@ def replay(
     source = trace_fetch.SOURCES[sealed.source]
     sealed = trace_windows.read(sealed_path, source_sha256=source.sha256)
     window = sealed.window(window_name)
+    if sealed_path.resolve() != SEAL.resolve():
+        # Tuning hours (tune/windows.json): development only, and never a sealed hour.
+        if environment == "measured":
+            raise ValueError("a measured replay uses the sealed windows, not the tuning hours")
+        trace_windows.refuse_sealed([window], trace_windows.read(SEAL))
     if arrivals_path is not None:
         # Inside the cluster: the committed extract of the sealed windows (ballast/trace/extract).
         arrivals = trace_extract.read(arrivals_path, sealed)

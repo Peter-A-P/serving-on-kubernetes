@@ -25,6 +25,9 @@ app.add_typer(mock_app, name="mock")
 DATA = Path("data/trace")
 SEALED = Path("seal/windows.json")
 ARRIVALS = Path("seal/arrivals.npz")
+TUNE = Path("tune/windows.json")
+#: The tuning hours' seed: not the seal's (2026-11-07), the day they were chosen.
+TUNE_SEED = 20261203
 
 
 @trace_app.command("fetch")
@@ -101,6 +104,31 @@ def windows_extract_cmd(
     seal = trace_windows.read(sealed, source_sha256=source.sha256)
     arrivals = trace_fetch.load(seal.source, data_dir)
     path = extract.write(extract.cut(arrivals, seal), seal, out)
+    typer.echo(f"{path}: {path.stat().st_size:,} bytes")
+
+
+@windows_app.command("tune")
+def windows_tune_cmd(
+    seed: int = typer.Option(TUNE_SEED, help="Not the seal's seed."),
+    data_dir: Path = typer.Option(DATA),
+    sealed: Path = typer.Option(SEALED),
+    out: Path = typer.Option(TUNE),
+) -> None:
+    """Choose the scaler's tuning hours (the three rules, sealed hours struck out) and cut them."""
+    from ballast.trace import extract
+
+    source = trace_fetch.SOURCES[trace_windows.read(sealed).source]
+    seal = trace_windows.read(sealed, source_sha256=source.sha256)
+    arrivals = trace_fetch.load(seal.source, data_dir)
+    tune = trace_windows.tuning(
+        arrivals, seal, source_sha256=source.sha256, seed=seed, chosen_on=dt.date.today()
+    )
+    trace_windows.write(tune, out)
+    path = extract.write(extract.cut(arrivals, tune), tune, out.with_name("arrivals.npz"))
+    for w in tune.windows:
+        typer.echo(
+            f"{w.name:8} {w.start_utc}  {w.arrivals:7,} arrivals  {w.mean_rate_per_s:6.2f}/s"
+        )
     typer.echo(f"{path}: {path.stat().st_size:,} bytes")
 
 

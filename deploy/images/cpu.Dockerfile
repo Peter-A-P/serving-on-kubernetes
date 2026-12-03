@@ -10,6 +10,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY ballast ./ballast
 COPY seal ./seal
+# The scaler's tuning hours (tune/, docs/data.md), outside the sealed windows.
+COPY tune ./tune
 RUN uv sync --frozen --no-dev --no-editable
 ENV PATH=/app/.venv/bin:$PATH
 # 06's filings, verified against their pinned sha256 at build time, so a replay Job makes no

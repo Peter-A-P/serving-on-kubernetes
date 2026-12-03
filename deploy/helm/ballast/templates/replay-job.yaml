@@ -55,7 +55,13 @@ spec:
             - --served-model={{ $s.servedModel }}
             - --timeout-s={{ $r.timeoutS | toString }}
             - --environment={{ $r.environment }}
+            {{- if $r.tuning }}
+            # The scaler's tuning hours: development only, never a sealed hour (docs/data.md).
+            - --sealed=tune/windows.json
+            - --arrivals=tune/arrivals.npz
+            {{- else }}
             - --arrivals=seal/arrivals.npz
+            {{- end }}
             - --data-dir=/app/data
             - --out=/work/run
             {{- with $r.limitS }}

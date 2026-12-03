@@ -19,6 +19,11 @@ The rules, over whole UTC hours of the trace:
 
 No two windows may be the same hour. The rules are versioned; a change to them is a plan
 amendment, as a change to the scaler's thresholds is.
+
+**Tuning hours** (PLAN.md 2.6, amended 2026-11-22): the scaler is tuned on hours chosen by the
+same three rules with the sealed hours struck out first, under another seed, and written to
+`tune/windows.json`. `tuning` builds them; `refuse_sealed` is what the replay calls so that no
+run outside the seal itself can touch a sealed hour.
 """
 
 from __future__ import annotations
@@ -117,8 +122,13 @@ def _window(name: WindowName, arrivals: Arrivals, start: int) -> Window:
     )
 
 
-def choose(arrivals: Arrivals, seed: int) -> tuple[list[Window], dict[str, int], float, int]:
-    """Apply the rules. Returns the windows, candidate counts, median rate and hour count."""
+def choose(
+    arrivals: Arrivals, seed: int, *, exclude: frozenset[int] = frozenset()
+) -> tuple[list[Window], dict[str, int], float, int]:
+    """Apply the rules. Returns the windows, candidate counts, median rate and hour count.
+
+    `exclude` holds hour starts (us) no window may take: the sealed hours, when choosing the
+    tuning hours. The median rate is still the whole trace's, so the rules mean the same."""
     hours = whole_hours(arrivals)
     if hours.shape[0] < 3:
         raise ValueError("the trace covers fewer than three whole hours")
@@ -126,12 +136,13 @@ def choose(arrivals: Arrivals, seed: int) -> tuple[list[Window], dict[str, int],
     first_q = _counts(arrivals.t_us, hours, QUARTER_US)
     last_q = _counts(arrivals.t_us, hours + 3 * QUARTER_US, QUARTER_US)
     median_rate = float(np.median(per_hour)) / 3600
+    allowed = ~np.isin(hours, np.fromiter(exclude, dtype=np.int64, count=len(exclude)))
 
-    busiest = int(np.argmax(per_hour))
+    busiest = int(np.argmax(np.where(allowed, per_hour, -1)))
     rng = np.random.Generator(np.random.PCG64(seed))
 
     ratio = last_q / np.maximum(first_q, 1)
-    eligible = last_q / 900 >= median_rate
+    eligible = (last_q / 900 >= median_rate) & allowed
     eligible[busiest] = False
     if not eligible.any():
         raise ValueError("no hour in the trace meets the ramp rule")
@@ -142,7 +153,7 @@ def choose(arrivals: Arrivals, seed: int) -> tuple[list[Window], dict[str, int],
     ramp = int(rng.choice(ramp_idx))
 
     cutoff = np.quantile(per_hour, 0.10)
-    quiet_ok = per_hour <= cutoff
+    quiet_ok = (per_hour <= cutoff) & allowed
     quiet_ok[[busiest, ramp, 0, hours.shape[0] - 1]] = False
     quiet_idx = np.flatnonzero(quiet_ok)
     if quiet_idx.shape[0] == 0:
@@ -156,6 +167,46 @@ def choose(arrivals: Arrivals, seed: int) -> tuple[list[Window], dict[str, int],
     ]
     candidates = {"busiest": 1, "ramp": int(ramp_idx.shape[0]), "quiet": int(quiet_idx.shape[0])}
     return windows, candidates, median_rate, int(hours.shape[0])
+
+
+class SealedHourRefused(ValueError):
+    """A run that is not the seal's own asked for a sealed hour."""
+
+
+def tuning(
+    arrivals: Arrivals, sealed: Sealed, *, source_sha256: str, seed: int, chosen_on: dt.date
+) -> Sealed:
+    """The tuning hours: the same rules, the sealed hours struck out, another seed."""
+    if seed == sealed.seed:
+        raise ValueError("the tuning hours take a seed of their own, not the seal's")
+    exclude = frozenset(w.start_us for w in sealed.windows)
+    windows, candidates, median_rate, hours = choose(arrivals, seed, exclude=exclude)
+    payload: dict[str, object] = {
+        "rules_version": RULES_VERSION,
+        "source": arrivals.source,
+        "source_sha256": source_sha256,
+        "seed": seed,
+        "sealed_on": chosen_on.isoformat(),
+        "hours_in_trace": hours,
+        "median_hourly_rate_per_s": round(median_rate, 4),
+        "candidates": candidates,
+        "windows": [w.model_dump() for w in windows],
+    }
+    payload["digest"] = _digest(payload)
+    out = Sealed.model_validate(payload)
+    refuse_sealed(out.windows, sealed)
+    return out
+
+
+def refuse_sealed(windows: tuple[Window, ...] | list[Window], sealed: Sealed) -> None:
+    """Refuse any window that overlaps a sealed one."""
+    for w in windows:
+        for s in sealed.windows:
+            if w.start_us < s.end_us and s.start_us < w.end_us:
+                raise SealedHourRefused(
+                    f"window {w.name} ({w.start_utc}) overlaps the sealed {s.name} window; "
+                    "a sealed hour is replayed only from the seal, never for tuning"
+                )
 
 
 def _digest(payload: dict[str, object]) -> str:

@@ -95,6 +95,9 @@ replay:
   window: ""
   p: ""
   seed: 20261107
+  # true: replay the tuning hours (tune/windows.json) instead of the sealed windows, for
+  # tuning the scaler on k3d. The replay refuses it on a measured run.
+  tuning: false
   timeoutS: 120
   # "development" off a measured session; the report refuses it.
   environment: development
