@@ -95,3 +95,19 @@ def test_a_starting_replica_is_not_ready() -> None:
 
     assert asyncio.run(health(600)) == 503
     assert asyncio.run(health(0)) == 200
+
+
+def test_a_long_answer_decodes_every_token() -> None:
+    # The canned answer is 36 characters; 120 tokens must still take 120 decode steps, or the
+    # mock serves a fitted 210-token answer in a sixth of the time (it did, until 2026-12-03).
+    async def seconds() -> float:
+        settings = MockSettings(prefill_ms_per_1k=0, decode_ms_per_token=5, output_tokens=120)
+        transport = httpx.ASGITransport(app=app(settings))
+        async with httpx.AsyncClient(transport=transport, base_url="http://mock") as client:
+            body = {"model": "mock", "messages": [{"role": "user", "content": "x"}]}
+            start = asyncio.get_running_loop().time()
+            r = await client.post("/v1/chat/completions", json=body)
+            assert r.json()["usage"]["completion_tokens"] == 120
+            return asyncio.get_running_loop().time() - start
+
+    assert asyncio.run(seconds()) >= 0.6

@@ -230,15 +230,18 @@ class MockServer:
 
 
 def _split(text: str, n: int) -> list[str]:
-    n = max(1, min(n, len(text)))
-    size, extra = divmod(len(text), n)
+    """Exactly `n` pieces (at least one): the text first, then empty tokens, so a request
+    decodes for its full `n` steps however short the canned answer is."""
+    n = max(1, n)
+    k = min(n, len(text))
+    size, extra = divmod(len(text), k)
     out: list[str] = []
     i = 0
-    for k in range(n):
-        step = size + (1 if k < extra else 0)
+    for j in range(k):
+        step = size + (1 if j < extra else 0)
         out.append(text[i : i + step])
         i += step
-    return out
+    return out + [""] * (n - k)
 
 
 def app(settings: MockSettings | None = None) -> Starlette:
