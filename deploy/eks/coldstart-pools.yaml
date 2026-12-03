@@ -8,9 +8,11 @@
 # - cs-baked: the baked machine image: the weight volume and the images already on it.
 #
 # The weight volume is mounted by the user data below at /opt/ballast/weights, read-only; the
-# chart's disk arm waits for the manifest there. A volume restored from a snapshot loads its
-# blocks from S3 on first read (no Fast Snapshot Restore, which bills by the hour), and that
-# cost lands in vLLM's load, where it happens.
+# chart's disk arm waits for the manifest there and reads it once in parallel. A volume restored
+# from a snapshot loads its blocks from S3 on first read: every restored volume here is
+# initialised at EBS's provisioned rate, 300 MiB/s (the most it allows; about US$0.0036 per GiB
+# of snapshot data, 2026-12-03), with gp3 throughput above it so the volume is not the limit.
+# Left to vLLM's own reads it ran at about 9 MB/s (docs/coldstart.md, tried and rejected).
 apiVersion: karpenter.k8s.aws/v1
 kind: EC2NodeClass
 metadata:
@@ -37,6 +39,9 @@ spec:
         snapshotID: ${SNAPSHOT_ID}
         volumeSize: 20Gi
         volumeType: gp3
+        iops: 6000
+        throughput: 500
+        volumeInitializationRate: 300
         deleteOnTermination: true
   userData: |
     MIME-Version: 1.0
@@ -70,13 +75,27 @@ spec:
     - tags:
         karpenter.sh/discovery: ${CLUSTER}
   associatePublicIPAddress: true
-  # The root volume as the other classes have it; the weight volume (/dev/xvdb) comes from
-  # the machine image's own mapping.
+  # The machine image's own two volumes (the workflow reads their snapshots from the image):
+  # the root, with the images in containerd, and the weights. Both are restored, so both are
+  # initialised at the provisioned rate.
   blockDeviceMappings:
     - deviceName: /dev/xvda
       ebs:
+        snapshotID: ${BAKED_ROOT_SNAPSHOT}
         volumeSize: 100Gi
         volumeType: gp3
+        iops: 6000
+        throughput: 500
+        volumeInitializationRate: 300
+        deleteOnTermination: true
+    - deviceName: /dev/xvdb
+      ebs:
+        snapshotID: ${BAKED_WEIGHT_SNAPSHOT}
+        volumeSize: 20Gi
+        volumeType: gp3
+        iops: 6000
+        throughput: 500
+        volumeInitializationRate: 300
         deleteOnTermination: true
   userData: |
     MIME-Version: 1.0

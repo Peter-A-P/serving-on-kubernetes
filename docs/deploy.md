@@ -189,11 +189,13 @@ and about 10 GB of weights. The replay then runs as in section 6, with the same 
 ## 9. A cold-start session
 
 Open a session with `values: values-eks-coldstart.yaml`: the L4 values with no replica, so no
-GPU node runs until an arm asks for one. Then run the `coldstart` workflow with the arms and
-the number of starts per arm. It bakes first (`deploy/eks/bake.sh`, once per input; the
+GPU node runs until an arm asks for one. Then run the `coldstart` workflow with the arms, the
+starts per round and the rounds per arm (at most three). It bakes first (`deploy/eks/bake.sh`, once per input; the
 weights in the kept bucket, the weight snapshot and the baked machine image stay between
 sessions as kept resources), applies the arms' node pools (`deploy/eks/coldstart-pools.yaml`),
-and runs the arms two at a time. Each bundle lands in the results bucket under
+and runs the arms two at a time. A round is at most 115 minutes and the AWS credentials are
+renewed before each one and before the cleanup, because the role's session lasts two hours
+and a slow arm does not fit in that. Each bundle lands in the results bucket under
 `coldstart/<run id>/<arm>/`; `ballast coldstart table <dir>` prints the intervals. What is
 measured and why is in docs/coldstart.md. Close the session as always; the check lists the
 snapshot and the machine image as kept, and they must be gone at the end of the project
