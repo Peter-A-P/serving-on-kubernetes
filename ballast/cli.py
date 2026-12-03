@@ -431,3 +431,96 @@ def amendments_cmd(
 
 def main() -> None:
     app()
+
+
+coldstart_app = typer.Typer(no_args_is_help=True, help="Cold starts (ballast/coldstart).")
+app.add_typer(coldstart_app, name="coldstart")
+
+
+@coldstart_app.command("fetch")
+def coldstart_fetch_cmd(
+    source: str = typer.Option(..., help="hub, s3 or disk"),
+    dest: Path = typer.Option(Path("/weights")),
+    repo: str = typer.Option(""),
+    revision: str = typer.Option(""),
+    s3_uri: str = typer.Option(""),
+) -> None:
+    """Put the weights in `dest` (the server pod's init container, one per arm)."""
+    from ballast.coldstart import fetch
+
+    if source == "hub":
+        got = fetch.hub(repo, revision, dest)
+    elif source == "s3":
+        got = fetch.s3(s3_uri, dest)
+    elif source == "disk":
+        got = fetch.disk(dest)
+    else:
+        raise typer.BadParameter(f"source must be hub, s3 or disk, got {source!r}")
+    typer.echo(got.line())
+
+
+@coldstart_app.command("run")
+def coldstart_run_cmd(
+    arm: str = typer.Option(..., help="hub, s3, snapshot or baked"),
+    deployment: str = typer.Option(...),
+    pool: str = typer.Option(..., help="The arm's Karpenter node pool"),
+    n: int = typer.Option(5, min=1),
+    namespace: str = typer.Option("ballast"),
+    served_model: str = typer.Option("smallprint-2b"),
+    data_dir: Path = typer.Option(Path("data")),
+    out: Path = typer.Option(Path("coldstart")),
+) -> None:
+    """`n` cold starts of one arm, each recorded as a bundle in `out`."""
+    from smallprint.prompts import PromptStyle, build_prompt
+
+    from ballast.coldstart import run as cs_run
+    from ballast.requests.filings import fetch_items, test_filings
+
+    # The first test filing, the same for every start and every arm.
+    filing = test_filings(fetch_items(data_dir))[0].item
+    prompt = build_prompt(PromptStyle.ZERO_SHOT)
+    body = json.dumps(
+        {
+            "model": served_model,
+            "messages": [
+                {"role": "system", "content": prompt.system},
+                *prompt.messages(filing.text),
+            ],
+            "max_tokens": 1024,
+            "temperature": 0.0,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "probe-request.json").write_text(
+        json.dumps({"filing_id": filing.item_id, "body": json.loads(body)}, indent=1),
+        encoding="utf-8",
+    )
+    target = cs_run.Arm(name=arm, namespace=namespace, deployment=deployment, pool=pool)
+    cs_run.run(cs_run.kubectl, target, body, n, out)
+
+
+@coldstart_app.command("table")
+def coldstart_table_cmd(bundles: Path = typer.Argument(..., help="A directory of bundles")) -> None:
+    """Median and 95% bootstrap interval of each interval, per arm; failed starts counted."""
+    from ballast.coldstart import timeline
+
+    rows: dict[str, list[timeline.Timeline]] = {}
+    failed: dict[str, list[str]] = {}
+    for path in sorted(bundles.glob("*-[0-9]*.json")):
+        b = json.loads(path.read_text(encoding="utf-8"))
+        if "failed" in b:
+            failed.setdefault(b["arm"], []).append(b["failed"])
+            continue
+        rows.setdefault(b["arm"], []).append(timeline.build(b))
+    for arm in sorted(set(rows) | set(failed)):
+        ts = rows.get(arm, [])
+        kinds = sorted({f"{t.capacity_type} {t.instance_type}" for t in ts})
+        typer.echo(f"{arm}: {len(ts)} started, {len(failed.get(arm, []))} failed; {kinds}")
+        for f in failed.get(arm, []):
+            typer.echo(f"  failed: {f}")
+        for name in timeline.INTERVALS:
+            if ts:
+                med, lo, hi = timeline.median_ci([getattr(t, name) for t in ts])
+                typer.echo(f"  {name:14} {med:8.1f} s  [{lo:.1f}, {hi:.1f}]")

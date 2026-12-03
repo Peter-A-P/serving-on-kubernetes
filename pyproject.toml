@@ -38,6 +38,10 @@ dependencies = [
   # reaper (EC2, EKS, ELB). 1.x is the only line boto3 has had; a 2 would be allowed to
   # change client construction and retry defaults.
   "boto3>=1.35,<2",
+  # The cold-start hub arm (PLAN.md 2.8): the weights fetched from the Hugging Face hub with
+  # the library vLLM itself uses for it, with its parallel Xet transfer. 1.x is the current
+  # line; a 2 would be allowed to change snapshot_download's arguments.
+  "huggingface_hub>=1,<2",
 ]
 
 [dependency-groups]

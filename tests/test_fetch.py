@@ -1,84 +1,54 @@
-"""The trace loader parses both years' formats, sorts, and refuses a changed file."""
+"""The weight arms end with the manifest's files present at their sizes, or fail."""
 
 from __future__ import annotations
 
-import hashlib
+import json
 from pathlib import Path
 
-import httpx
-import numpy as np
+import boto3
 import pytest
+from moto import mock_aws
 
-from ballast.trace.fetch import ChecksumMismatch, TraceSource, fetch, parse
+from ballast.coldstart import fetch
 
-CSV_2024 = (
-    "TIMESTAMP,ContextTokens,GeneratedTokens\n"
-    "2024-05-10 00:00:00.009930+00:00,2162,5\n"
-    "2024-05-10 00:00:01.500000+00:00,10,1\n"
-    "2024-05-10 00:00:00.017335+00:00,2399,6\n"
-)
-CSV_2023 = (
-    "TIMESTAMP,ContextTokens,GeneratedTokens\n"
-    "2023-11-16 18:17:03.9799600,4808,10\n"
-    "2023-11-16 18:17:04.0319600,3180,8"
-)
+FILES = {"config.json": b"{}", "model.safetensors": b"x" * 4096}
+MANIFEST = {"files": {k: len(v) for k, v in FILES.items()}}
 
 
-def test_parses_2024_and_sorts(tmp_path: Path) -> None:
-    path = tmp_path / "t.csv"
-    path.write_text(CSV_2024)
-    a = parse(path, "t")
-    assert len(a) == 3
-    assert a.reordered == 2
-    assert np.all(np.diff(a.t_us) >= 0)
-    assert int(a.t_us[0]) == 1_715_299_200_009_930
-    assert a.context_tokens.tolist() == [2162, 2399, 10]
-    # The cache is used the second time and gives the same arrays.
-    b = parse(path, "t")
-    assert np.array_equal(a.t_us, b.t_us)
+def _lay(dest: Path, files: dict[str, bytes]) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    for k, v in files.items():
+        (dest / k).write_bytes(v)
+    (dest / "manifest.json").write_text(json.dumps(MANIFEST))
 
 
-def test_parses_2023_seven_digit_fractions(tmp_path: Path) -> None:
-    path = tmp_path / "t.csv"
-    path.write_text(CSV_2023)
-    a = parse(path, "t")
-    assert (int(a.t_us[1]) - int(a.t_us[0])) == 52_000
+def test_disk_accepts_the_files_at_their_sizes(tmp_path: Path) -> None:
+    _lay(tmp_path, FILES)
+    got = fetch.disk(tmp_path, timeout_s=1)
+    assert (got.files, got.bytes) == (2, 4098)
 
 
-def test_refuses_non_utc(tmp_path: Path) -> None:
-    path = tmp_path / "t.csv"
-    path.write_text("TIMESTAMP,ContextTokens,GeneratedTokens\n2024-05-10 00:00:00.1+02:00,1,1\n")
-    with pytest.raises(ValueError, match="UTC"):
-        parse(path, "t")
+def test_disk_refuses_a_short_file(tmp_path: Path) -> None:
+    _lay(tmp_path, {**FILES, "model.safetensors": b"x" * 10})
+    with pytest.raises(fetch.WeightsMissing, match="manifest says 4096"):
+        fetch.disk(tmp_path, timeout_s=1)
 
 
-def _source(body: bytes, sha: str | None = None) -> TraceSource:
-    return TraceSource(
-        key="fixture",
-        url="https://example.invalid/t.csv",
-        sha256=sha or hashlib.sha256(body).hexdigest(),
-        size=len(body),
-        rows=3,
-        licence="CC BY 4.0",
-        citation="fixture",
+def test_disk_waits_for_the_mount_then_gives_up(tmp_path: Path) -> None:
+    with pytest.raises(fetch.WeightsMissing, match="did not appear"):
+        fetch.disk(tmp_path, timeout_s=0.2, poll_s=0.05)
+
+
+@mock_aws
+def test_s3_downloads_the_manifest_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
+    s3 = boto3.client("s3", region_name="us-east-1")
+    s3.create_bucket(Bucket="weights-bucket")
+    for k, v in FILES.items():
+        s3.put_object(Bucket="weights-bucket", Key=f"repo/rev/{k}", Body=v)
+    s3.put_object(
+        Bucket="weights-bucket", Key="repo/rev/manifest.json", Body=json.dumps(MANIFEST).encode()
     )
-
-
-def test_fetch_verifies_and_writes_manifest(tmp_path: Path) -> None:
-    body = CSV_2024.encode()
-    client = httpx.Client(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body))
-    )
-    path = fetch(_source(body), tmp_path, client=client)
-    assert path.read_bytes() == body
-    assert (tmp_path / "fixture.csv.manifest.json").exists()
-
-
-def test_fetch_refuses_a_changed_file(tmp_path: Path) -> None:
-    body = CSV_2024.encode()
-    client = httpx.Client(
-        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body))
-    )
-    with pytest.raises(ChecksumMismatch):
-        fetch(_source(body, sha="0" * 64), tmp_path, client=client)
-    assert not (tmp_path / "fixture.csv").exists()
+    got = fetch.s3("s3://weights-bucket/repo/rev", tmp_path / "weights")
+    assert (got.files, got.bytes) == (2, 4098)
+    assert (tmp_path / "weights" / "model.safetensors").read_bytes() == FILES["model.safetensors"]
