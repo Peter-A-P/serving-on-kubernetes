@@ -1,7 +1,7 @@
 """The chart starts vLLM with 06's command line: the flags every one of 06's numbers was measured
 with come from 06's tested code (smallprint.serve.launch.vllm_argv), not from a copy of them that
-can drift. The chart may add only what 18 needs on top: the pinned revision, the host and
-max-num-seqs."""
+can drift. The chart may add only what 18 needs on top: the pinned revision, the host,
+max-num-seqs and the middleware that names the replica."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from smallprint.quant.quality import Format
 from smallprint.serve.launch import vllm_argv
 
 CHART = Path(__file__).resolve().parents[1] / "deploy" / "helm" / "ballast"
-ADDED = ["--revision", "--host", "--max-num-seqs"]
+ADDED = ["--revision", "--host", "--max-num-seqs", "--middleware"]
 
 
 def _render(*sets: str) -> dict[str, Any]:
@@ -88,3 +88,36 @@ def test_the_weights_are_pinned_and_shm_is_mounted() -> None:
 def test_an_unknown_format_is_refused() -> None:
     with pytest.raises(subprocess.CalledProcessError):
         _render("server.vllm.format=awq")
+
+
+def test_vllm_names_its_replica_on_every_response() -> None:
+    import importlib.util
+
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import PlainTextResponse
+    from starlette.routing import Route
+    from starlette.testclient import TestClient
+
+    spec = importlib.util.spec_from_file_location(
+        "ballast_replica", CHART / "files" / "ballast_replica.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    async def hello(request: Request) -> PlainTextResponse:
+        return PlainTextResponse("ok")
+
+    app = Starlette(routes=[Route("/v1/x", hello)])
+    app.middleware("http")(module.add_replica)
+    response = TestClient(app).get("/v1/x")
+    assert response.text == "ok"
+    assert response.headers["x-ballast-replica"] == module.REPLICA
+
+
+def test_the_middleware_is_mounted_from_the_chart() -> None:
+    doc = _render()
+    container = _container(doc)
+    assert {"name": "PYTHONPATH", "value": "/opt/ballast"} in container["env"]
+    assert any(m["mountPath"] == "/opt/ballast" for m in container["volumeMounts"])

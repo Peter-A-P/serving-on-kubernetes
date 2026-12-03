@@ -86,13 +86,25 @@ spec:
             - 0.0.0.0
             - --max-num-seqs
             - {{ $v.maxNumSeqs | quote }}
+            # Names the replica on each response (files/ballast_replica.py).
+            - --middleware
+            - ballast_replica.add_replica
             {{- range $v.extraArgs }}
             - {{ . | quote }}
             {{- end }}
           env:
             - name: VLLM_BATCH_INVARIANT
               value: {{ ternary "1" "0" $v.batchInvariant | quote }}
+            - name: PYTHONPATH
+              value: /opt/ballast
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           volumeMounts:
+            - name: middleware
+              mountPath: /opt/ballast
+              readOnly: true
             # vLLM's workers share tensors through /dev/shm; a container's default is 64 MiB.
             - name: shm
               mountPath: /dev/shm
@@ -114,4 +126,7 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 2Gi
+        - name: middleware
+          configMap:
+            name: {{ include "ballast.name" . }}-middleware
       {{- end }}

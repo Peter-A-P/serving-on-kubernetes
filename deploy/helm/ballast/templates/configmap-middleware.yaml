@@ -1,0 +1,14 @@
+{{- /*
+The replica header for vLLM (files/ballast_replica.py), mounted into the server and loaded with
+--middleware. The mock sets the same header itself.
+*/ -}}
+{{- if eq .Values.server.engine "vllm" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ballast.name" . }}-middleware
+  labels: {{- include "ballast.labels" . | nindent 4 }}
+data:
+  ballast_replica.py: |-
+{{ .Files.Get "files/ballast_replica.py" | indent 4 }}
+{{- end }}
