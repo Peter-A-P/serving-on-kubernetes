@@ -28,6 +28,16 @@ spec:
               value: {{ $k.scaleDownPods }}
               periodSeconds: {{ $k.scaleDownPeriodSeconds }}
   triggers:
+    # The HPA takes the larger of the two triggers' replica counts.
+    - type: prometheus
+      # AverageValue: the requests running, summed and divided by the replica count, are held
+      # at the threshold (PLAN.md 2.6, amended 2026-12-03).
+      metricType: AverageValue
+      metadata:
+        serverAddress: {{ $k.prometheus.address }}
+        query: sum(vllm:num_requests_running{namespace="{{ .Release.Namespace }}"}) or vector(0)
+        threshold: {{ $k.runningThreshold | quote }}
+        activationThreshold: {{ $k.activationThreshold | quote }}
     - type: prometheus
       # AverageValue: the summed queue divided by the replica count is held at the threshold.
       metricType: AverageValue

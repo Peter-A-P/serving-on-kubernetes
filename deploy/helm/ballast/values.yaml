@@ -53,7 +53,11 @@ scaler:
   enabled: false
   minReplicas: 1
   maxReplicas: 3
-  # Requests waiting per replica above which KEDA adds one.
+  # Requests running per replica above which KEDA adds one (PLAN.md 2.6, amended 2026-12-03:
+  # vLLM runs up to 64 at once, so the waiting queue is empty until a replica is full).
+  runningThreshold: 16
+  # Requests waiting per replica above which KEDA adds one: the second trigger, for a
+  # replica that is full.
   threshold: 4
   # Waiting requests that wake the deployment from zero (configuration D only).
   activationThreshold: 0

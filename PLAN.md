@@ -177,6 +177,26 @@ time against batch size, from the engine table), and the thresholds are tuned on
 that mock, replaying trace hours outside the three sealed windows (the replay refuses a sealed
 hour for tuning). The result goes to `seal/scaler.json` before week 3's first measured replay;
 `tests/test_chart.py` and the CI amendment check (built in week 1) hold it from then on.
+Amended 2026-12-03, after the first GPU session (development replays of 06's 2B on one L4,
+docs/mock.md), three changes, each decided before any tuning ran:
+
+- **C scales on requests running per replica**, with the waiting queue as a second trigger.
+  vLLM runs up to 64 requests at once, so `vllm:num_requests_waiting` is zero until a replica
+  is full: at about 2 requests a second the L4 had 11 in flight, none waiting, and latency
+  already 30% above unloaded. The HPA takes the larger of the two triggers' counts. Both
+  thresholds are in the seal.
+- **The tuning goal is relative to the card.** The reported target stays p95 within 4.95 s,
+  the API's p99 that 06 measured, and every configuration is reported against it. On an L4 it
+  cannot be met even unloaded (p95 5.7 s, 62% of requests within 4.95 s, at about 21 ms a
+  token for 210-token answers), which is itself a finding the README states. The scaler is
+  tuned to the cheapest thresholds (fewest replica-hours) that keep p95 send-to-last-token
+  within 1.25 times the L4's unloaded p95, 7.1 s, on each tuning hour.
+- **Searched in simulation, confirmed on k3d.** Each tuning replay is a real hour, so a search
+  on k3d alone would try only a handful of settings. The search runs in a small simulation of
+  the fitted mock and of KEDA's and the HPA's rules (`ballast/tune/`, tested); the chosen
+  thresholds are then replayed on k3d over the three tuning hours, and the seal is written only
+  if k3d agrees with the simulation. The tuning hours are in `tune/windows.json`
+  (docs/data.md).
 
 ### 2.7 Kubernetes: EKS for the measured sessions, k3d for development, never the VPS
 
