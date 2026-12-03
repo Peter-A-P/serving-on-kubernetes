@@ -9,8 +9,11 @@ from. vLLM then loads the directory, so the four arms load the same files the sa
   bake (`deploy/eks/bake.sh`), with boto3's parallel ranged downloads.
 - **disk**: an EBS volume already on the node, restored from a snapshot or part of a baked
   machine image, mounted by the node's user data. Nothing is copied: the manifest's files must
-  be there at their sizes. The bytes are read only when vLLM loads them, so a restored
-  volume's lazy loading shows up in the load, where it happens, and not here.
+  be there at their sizes, and every byte is read once, in parallel, before vLLM starts. A
+  restored volume fetches each block from S3 the first time it is read; vLLM reads the file
+  one piece at a time, which ran at about 9 MB/s (the first session, docs/coldstart.md). The
+  read puts that cost here, in the weights, and leaves the file in the page cache, as a
+  download into the pod leaves the hub's and s3's.
 
 Every arm ends with the manifest's files present at their sizes, or fails.
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -102,6 +106,31 @@ def s3(uri: str, dest: Path) -> Fetched:
     return Fetched("s3", len(sizes), check(dest, sizes), seconds)
 
 
+#: The pre-read: many reads in flight, so a restored volume fetches its blocks in parallel.
+READ_CHUNK = 16 * 1024 * 1024
+READ_THREADS = 32
+
+
+def _read_range(path: Path, offset: int, n: int) -> int:
+    with path.open("rb", buffering=0) as f:
+        f.seek(offset)
+        return len(f.read(n))
+
+
+def read_all(dest: Path, sizes: dict[str, int], *, chunk: int, threads: int) -> int:
+    """Read every byte of the manifest's files once, in parallel; returns the bytes read."""
+    jobs = [
+        (dest / n, o, min(chunk, size - o))
+        for n, size in sizes.items()
+        for o in range(0, size, chunk)
+    ]
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        got = sum(pool.map(lambda j: _read_range(*j), jobs))
+    if got != sum(sizes.values()):
+        raise WeightsMissing(f"read {got} bytes, the manifest says {sum(sizes.values())}")
+    return got
+
+
 def disk(dest: Path, *, timeout_s: float = 300.0, poll_s: float = 1.0) -> Fetched:
     start = time.monotonic()
     manifest = dest / MANIFEST
@@ -110,5 +139,6 @@ def disk(dest: Path, *, timeout_s: float = 300.0, poll_s: float = 1.0) -> Fetche
             raise WeightsMissing(f"{manifest} did not appear in {timeout_s:.0f} s")
         time.sleep(poll_s)
     sizes = _sizes(json.loads(manifest.read_text(encoding="utf-8")))
-    total = check(dest, sizes)
+    check(dest, sizes)
+    total = read_all(dest, sizes, chunk=READ_CHUNK, threads=READ_THREADS)
     return Fetched("disk", len(sizes), total, time.monotonic() - start)

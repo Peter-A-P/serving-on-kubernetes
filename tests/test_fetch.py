@@ -28,6 +28,32 @@ def test_disk_accepts_the_files_at_their_sizes(tmp_path: Path) -> None:
     assert (got.files, got.bytes) == (2, 4098)
 
 
+def test_disk_reads_every_byte_in_parallel_chunks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _lay(tmp_path, FILES)
+    reads: list[tuple[int, int]] = []
+    real = fetch._read_range
+
+    def spy(path: Path, offset: int, n: int) -> int:
+        reads.append((offset, n))
+        return real(path, offset, n)
+
+    monkeypatch.setattr(fetch, "_read_range", spy)
+    monkeypatch.setattr(fetch, "READ_CHUNK", 1000)
+    got = fetch.disk(tmp_path, timeout_s=1)
+    assert got.bytes == 4098
+    # model.safetensors in five chunks (the last one short), config.json in one.
+    assert sorted(reads) == [
+        (0, 2),
+        (0, 1000),
+        (1000, 1000),
+        (2000, 1000),
+        (3000, 1000),
+        (4000, 96),
+    ]
+
+
 def test_disk_refuses_a_short_file(tmp_path: Path) -> None:
     _lay(tmp_path, {**FILES, "model.safetensors": b"x" * 10})
     with pytest.raises(fetch.WeightsMissing, match="manifest says 4096"):

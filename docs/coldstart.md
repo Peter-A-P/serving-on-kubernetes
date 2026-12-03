@@ -23,8 +23,31 @@ shape and the weight time is timed the same way in all four; it is the same libr
 same files vLLM would fetch.
 
 A volume restored from a snapshot reads its blocks from S3 the first time they are touched.
-Fast Snapshot Restore would remove that but bills by the hour per snapshot and zone, so it is
-not used; the lazy reads land in the snapshot and baked arms' load interval, where they happen.
+The disk arms' init container reads every byte of the weights once, 32 reads of 16 MiB in
+flight, before vLLM starts: the volume's fetch is timed as the weights, and the file is left
+in the page cache, as the hub and s3 arms' download leaves theirs. The node classes ask EBS
+to initialise each restored volume at 300 MiB/s (the provisioned rate for volume
+initialisation, about US$0.0036 per GiB of snapshot data in us-east-1, checked 2026-12-03),
+so the fetch runs at a known rate instead of whatever the lazy reads get. Fast Snapshot
+Restore would do the same but bills by the hour per snapshot and zone, so it is not used.
+
+## Tried and rejected: letting vLLM read the restored volume itself
+
+The first session (2026-12-03, run 47084652341) mounted the volume and let vLLM read the
+weights from it directly, at no initialisation rate. vLLM reads the 10.2 GB file one piece at
+a time, and each first read of a block waits for S3:
+
+| Arm | Starts | Loading weights took (vLLM's log) | load | total |
+|---|---|---|---|---|
+| hub (downloaded into the pod) | 5 | 77 s | 298 s | 723 s |
+| snapshot | 2 | 1061 and 1098 s | 1289 s | 2005 s |
+| baked | 1 ready, 1 not ready after 2700 s | 1243 s | 2052 s | 2233 s |
+
+About 9 MB/s: a cache that made the start three times slower than no cache at all. The baked
+arm's server image was "already present on machine" (image 0 s against 255 s for the hub
+arm), so the image half of the bake worked; its root volume is restored from a snapshot too,
+which is why its engine start (270 s against 125 s) was slower again. These starts are kept
+in the results bucket under coldstart/47084652341/ and are not part of the table.
 
 ## The bake
 
