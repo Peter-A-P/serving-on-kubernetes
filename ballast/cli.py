@@ -524,3 +524,33 @@ def coldstart_table_cmd(bundles: Path = typer.Argument(..., help="A directory of
             if ts:
                 med, lo, hi = timeline.median_ci([getattr(t, name) for t in ts])
                 typer.echo(f"  {name:14} {med:8.1f} s  [{lo:.1f}, {hi:.1f}]")
+
+
+@coldstart_app.command("extract")
+def coldstart_extract_cmd(
+    bundles: list[Path] = typer.Argument(..., help="Directories of bundles"),
+    out: Path = typer.Option(Path("results/coldstart.jsonl"), help="The committed records"),
+) -> None:
+    """Reduce bundles to the records the README's table is made from (ballast/report.py)."""
+    from ballast import report
+
+    paths = [p for d in bundles for p in sorted(d.glob("*-[0-9]*.json"))]
+    records = report.coldstart_extract(paths)
+    report.write_records(out, records)
+    typer.echo(f"{len(records)} starts -> {out}")
+
+
+@app.command("report")
+def report_cmd(
+    readme: Path = typer.Option(Path("README.md"), help="The README to fill"),
+    results: Path = typer.Option(Path("results"), help="The committed records"),
+) -> None:
+    """Fill the README's result tables from results/ (never by hand)."""
+    from ballast import report
+
+    text = readme.read_text(encoding="utf-8")
+    cold = results / "coldstart.jsonl"
+    if cold.is_file():
+        text = report.fill(text, "coldstart", report.coldstart_table(report.read_records(cold)))
+        typer.echo(f"coldstart: {cold}")
+    readme.write_text(text, encoding="utf-8")

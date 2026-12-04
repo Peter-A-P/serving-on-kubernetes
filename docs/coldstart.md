@@ -1,8 +1,24 @@
 # Cold start
 
 How long a new replica takes, from being asked for to its first token, and where the time
-goes (PLAN.md 2.8). Nothing here is a result yet; the table below is filled by
-`ballast coldstart table` from the measured runs.
+goes (PLAN.md 2.8). The result is the README's cold-start table, ten starts per arm.
+
+## Where the numbers come from
+
+Each start's bundle (pod, events, node, NodeClaim, logs, probe) is in the results bucket under
+`coldstart/<run id>/<arm>/` and in the run's artifacts. Bundles name the account's registry
+and buckets, so they are not committed; `ballast coldstart extract <dirs>` reduces them to
+`results/coldstart.jsonl`, one line per start with its intervals, which is. `ballast report`
+renders the README's table from that file, and `tests/test_report.py` fails if the README
+differs from what it renders.
+
+The forty starts are from the `coldstart` runs 47084652341 (hub, five), 47231111902 (hub and
+s3, five and four; snapshot and baked, four each), 47253332319 (snapshot and baked, three
+each) and 47322848109 (s3, six; snapshot and baked, three each), 2026-12-03 and 2026-12-04.
+The first run's snapshot, baked and s3 starts are left out: the disk arms ran the rejected
+configuration below, and s3's bundles did not reach the artifacts. Seven baked starts ran on
+the bake of 2026-12-04 00:00 and three on the bake of 11:20, the same weights and server image
+with a newer base build (the bake key, deploy/eks/bake.sh).
 
 ## The four arms
 
