@@ -6,7 +6,9 @@ node's NodeClaim and the first request's timings. From it:
 - **asked**: the pod's creation, the moment the replica was asked for (the scaler's decision,
   or the run's scale-up). Every interval is inside asked to first token.
 - **node**: asked to the pod being scheduled, which needs a node that is ready and advertises
-  its GPU (Karpenter's launch, the node's boot and join, the device plugin).
+  its GPU. Split in two: **capacity**, asked to the creation of the NodeClaim that launched
+  (Karpenter's failed launches before it, when EC2 had no g6.xlarge to give), and **launch**,
+  that NodeClaim to the pod scheduled (the instance's boot and join, the device plugin).
 - **image**: the server image's pull, as the kubelet timed it; zero when it was already on
   the node, which the kubelet says in so many words.
 - **weights**: the weights init container: its own image's pull, then its run
@@ -30,7 +32,17 @@ from typing import Any
 
 import numpy as np
 
-INTERVALS = ("node_s", "image_s", "weights_s", "load_s", "first_token_s", "total_s", "other_s")
+INTERVALS = (
+    "node_s",
+    "capacity_s",
+    "launch_s",
+    "image_s",
+    "weights_s",
+    "load_s",
+    "first_token_s",
+    "total_s",
+    "other_s",
+)
 SERVER = "server"
 WEIGHTS = "weights"
 
@@ -51,6 +63,8 @@ class Timeline:
     zone: str
     image_present: bool
     node_s: float
+    capacity_s: float
+    launch_s: float
     image_s: float
     weights_s: float
     load_s: float
@@ -133,6 +147,9 @@ def build(bundle: Mapping[str, Any]) -> Timeline:
     labels = node.get("metadata", {}).get("labels", {})
     if not labels:
         raise MissingEvent("no node recorded")
+    claim = bundle.get("nodeclaim") or {}
+    claimed = _ts(claim.get("metadata", {}).get("creationTimestamp"), "the NodeClaim's creation")
+    capacity_s = max(0.0, claimed - asked)
     return Timeline(
         arm=str(bundle.get("arm", "")),
         capacity_type=str(labels.get("karpenter.sh/capacity-type", "")),
@@ -140,6 +157,8 @@ def build(bundle: Mapping[str, Any]) -> Timeline:
         zone=str(labels.get("topology.kubernetes.io/zone", "")),
         image_present=present,
         node_s=node_s,
+        capacity_s=capacity_s,
+        launch_s=node_s - capacity_s,
         image_s=image_s,
         weights_s=weights_s,
         load_s=load_s,

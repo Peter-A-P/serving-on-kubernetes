@@ -69,7 +69,8 @@ are deleted. The snapshot and the image are kept resources, listed by every tear
 3. Wait for the pod to be ready (vLLM's /health, probed every 2 s).
 4. Send the first of 06's test filings, with 06's zero-shot prompt, from inside the server
    container, timed with the node's clock.
-5. Record the pod, its events, its node and NodeClaim, the init and server logs and the probe.
+5. Record the pod, its events, its node and NodeClaim, Karpenter's events on every NodeClaim
+   the pool made during the start (the failed launches), the init and server logs and the probe.
 
 A start that never becomes ready is recorded with its reason and counted, never dropped.
 
@@ -78,6 +79,8 @@ A start that never becomes ready is recorded with its reason and counted, never 
 | Interval | From | To |
 |---|---|---|
 | node | the pod's creation | the pod scheduled: a node ready, joined and advertising its GPU |
+| of which capacity | the pod's creation | the NodeClaim that launched was created: Karpenter's failed launches before it |
+| of which launch | that NodeClaim | the pod scheduled: boot, join, the device plugin |
 | image | the kubelet's pull of the vLLM image (zero, and said so, when it is already there) | |
 | weights | the init container's image pull and run | |
 | load | the server container's start | the pod ready |
@@ -87,3 +90,9 @@ A start that never becomes ready is recorded with its reason and counted, never 
 replica would have seen. `other` is what the five do not cover. A record missing any event is
 refused, never read as zero (`tests/test_timeline.py`). Every number is a median with a 95%
 bootstrap interval over the starts, with the node's capacity type (spot or on demand) beside it.
+
+The capacity wait is EC2's, not the arm's: in the second session (2026-12-04) Karpenter's
+launches of g6.xlarge in us-east-1 failed for up to 36 minutes before one held, retried about
+every three minutes, and the snapshot and baked arms got their nodes in the same second. It is
+reported apart so the caches are compared on launch onward, and kept in the total, because a
+scaler asking for a replica in us-east-1 that night would have waited for it too.

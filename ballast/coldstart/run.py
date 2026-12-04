@@ -128,6 +128,26 @@ def _broken(pod: dict[str, Any]) -> str | None:
     return None
 
 
+def _claim_events(k: Kubectl, pool: str, since: float) -> list[dict[str, Any]]:
+    """Karpenter's events on the pool's NodeClaims since `since`: the failed launches too."""
+    items: list[dict[str, Any]] = _json(
+        k, "get", "events", "-A", "--field-selector", "involvedObject.kind=NodeClaim"
+    )["items"]
+    out = []
+    for e in items:
+        when = e.get("lastTimestamp") or e.get("eventTime") or ""
+        name = str(e.get("involvedObject", {}).get("name", ""))
+        if name.startswith(f"{pool}-") and when and _unix(when) >= since - 5:
+            out.append(e)
+    return out
+
+
+def _unix(text: str) -> float:
+    import datetime as dt
+
+    return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+
+
 def start(k: Kubectl, arm: Arm, body: str, timeout_s: float = 2700) -> dict[str, Any]:
     """One cold start; returns its bundle. A start that fails returns a bundle with `failed`."""
     empty(k, arm)
@@ -173,6 +193,10 @@ def start(k: Kubectl, arm: Arm, body: str, timeout_s: float = 2700) -> dict[str,
                 (c for c in claims["items"] if c.get("status", {}).get("nodeName") == node_name),
                 None,
             )
+        try:
+            bundle["nodeclaim_events"] = _claim_events(k, arm.pool, bundle["requested_unix"])
+        except RuntimeError as e:
+            bundle["nodeclaim_events"] = [{"error": str(e)}]
         logs: dict[str, str] = {}
         for c in ("weights", "server"):
             try:

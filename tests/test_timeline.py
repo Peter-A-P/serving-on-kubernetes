@@ -68,6 +68,7 @@ def _bundle(
                 }
             }
         },
+        "nodeclaim": {"metadata": {"creationTimestamp": "2026-12-04T10:00:40Z"}},
         "probe": {"sent": 1796378402.0, "first_token": 1796378402.75},
     }
 
@@ -75,6 +76,7 @@ def _bundle(
 def test_a_recorded_start_gives_the_five_intervals() -> None:
     t = timeline.build(_bundle())
     assert t.node_s == 90
+    assert (t.capacity_s, t.launch_s) == (40, 50)  # failed launches, then the one that worked
     assert t.image_s == pytest.approx(270.5)
     assert t.weights_s == pytest.approx(68.5)  # 8.5 s pull, 60 s run
     assert t.load_s == 160
