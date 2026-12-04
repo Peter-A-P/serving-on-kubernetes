@@ -25,7 +25,10 @@ PREFIX="$REPO/$REVISION"
 k8s=$(aws eks describe-cluster --name "$CLUSTER" --query cluster.version --output text)
 base=$(aws ssm get-parameter --query Parameter.Value --output text \
   --name "/aws/service/eks/optimized-ami/$k8s/amazon-linux-2023/x86_64/nvidia/recommended/image_id")
-key=$(printf '%s\n' "$base" "$REVISION" "$VLLM_IMAGE" "$CPU_IMAGE" "$PLUGIN_IMAGE" | sha256sum | cut -c1-16)
+# The CPU image is left out of the key: it is rebuilt on every commit, and a bake is 40 minutes.
+# The baked node has an earlier build of it; the weights init container pulls the current tag
+# over the layers already there, and that pull is timed in the weights interval.
+key=$(printf '%s\n' "$base" "$REVISION" "$VLLM_IMAGE" "$PLUGIN_IMAGE" | sha256sum | cut -c1-16)
 echo "base image $base (Kubernetes $k8s); bake key $key"
 
 find_snapshot() {
@@ -128,6 +131,8 @@ EOF
   echo "bake instance $instance"
   # It must not outlive this script, whatever happens below.
   trap 'aws ec2 terminate-instances --instance-ids "$instance" >/dev/null || true' EXIT
+  # EC2 is eventually consistent: a new instance's ID can be unknown for a few seconds.
+  aws ec2 wait instance-exists --instance-ids "$instance"
 
   state=""
   for _ in $(seq 1 240); do

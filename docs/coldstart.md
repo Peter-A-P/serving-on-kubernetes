@@ -52,7 +52,8 @@ in the results bucket under coldstart/47084652341/ and are not part of the table
 ## The bake
 
 `deploy/eks/bake.sh`, run by the `coldstart` workflow inside a session, once per input (base
-image, revision, images): a plain m6i.large, never a cluster node, boots the EKS AL2023 NVIDIA
+image, revision, the vLLM and device-plugin images; not the CPU image, which is rebuilt on
+every commit and is pulled over the baked layers at start, inside the weights interval): a plain m6i.large, never a cluster node, boots the EKS AL2023 NVIDIA
 image Karpenter would give a GPU node, downloads the weights from the hub and checks them
 against the hub's SHA-256, copies them to the weight bucket and onto a 20 GiB volume, pulls the
 three images into containerd's Kubernetes namespace, and powers off. The volume is
