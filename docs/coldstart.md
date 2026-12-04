@@ -17,8 +17,8 @@ s3, five and four; snapshot and baked, four each), 47253332319 (snapshot and bak
 each) and 47322848109 (s3, six; snapshot and baked, three each), 2026-12-03 and 2026-12-04.
 The first run's snapshot, baked and s3 starts are left out: the disk arms ran the rejected
 configuration below, and s3's bundles did not reach the artifacts. Seven baked starts ran on
-the bake of 2026-12-04 00:00 and three on the bake of 11:20, the same weights and server image
-with a newer base build (the bake key, deploy/eks/bake.sh).
+the bake of 2026-12-04 00:00 and three on the bake of 11:20, made again because the bake key
+stopped including the CPU image (deploy/eks/bake.sh): the same weights and server image.
 
 ## The four arms
 
