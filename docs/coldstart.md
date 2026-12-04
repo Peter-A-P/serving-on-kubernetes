@@ -93,6 +93,7 @@ bootstrap interval over the starts, with the node's capacity type (spot or on de
 
 The capacity wait is EC2's, not the arm's: in the second session (2026-12-04) Karpenter's
 launches of g6.xlarge in us-east-1 failed for up to 36 minutes before one held, retried about
-every three minutes, and the snapshot and baked arms got their nodes in the same second. It is
+every three minutes, and the snapshot and baked arms got their nodes in the same second; the
+NodeClaim events name it, `InsufficientInstanceCapacity`. It is
 reported apart so the caches are compared on launch onward, and kept in the total, because a
 scaler asking for a replica in us-east-1 that night would have waited for it too.
