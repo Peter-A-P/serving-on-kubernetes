@@ -1,23 +1,42 @@
 {{- $s := .Values.server -}}
+{{- /*
+The scaled deployment, and with spare.enabled a second one: the warm spare (PLAN.md 2.9), one
+ready replica outside the scaler, on demand so a spot reclaim cannot take it. Both carry the
+server's name label, so the Service sends traffic to both; ballast.dev/role tells them apart
+for the deployments' selectors and the scaler's query, which counts the scaled replicas only.
+*/ -}}
+{{- $deps := list (dict "name" (include "ballast.name" .) "role" "scaled" "spare" false) -}}
+{{- if .Values.spare.enabled -}}
+{{- $deps = append $deps (dict "name" (printf "%s-spare" (include "ballast.name" .)) "role" "spare" "spare" true) -}}
+{{- end -}}
+{{- range $i, $d := $deps }}
+{{- if $i }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "ballast.name" . }}
-  labels: {{- include "ballast.labels" . | nindent 4 }}
+  name: {{ $d.name }}
+  labels: {{- include "ballast.labels" $ | nindent 4 }}
+    ballast.dev/role: {{ $d.role }}
   annotations:
     # What the replay Job runs (.github/workflows/replay.yml reads it back): the CPU image,
     # which is also the server's only for the mock.
-    ballast.dev/replay-image: {{ default $s.image .Values.replay.image | quote }}
+    ballast.dev/replay-image: {{ default $s.image $.Values.replay.image | quote }}
 spec:
   progressDeadlineSeconds: {{ $s.progressDeadlineSeconds }}
-  {{- if not .Values.scaler.enabled }}
+  {{- if $d.spare }}
+  replicas: 1
+  {{- else if not $.Values.scaler.enabled }}
   replicas: {{ $s.replicas }}
   {{- end }}
   selector:
-    matchLabels: {{- include "ballast.selector" . | nindent 6 }}
+    matchLabels: {{- include "ballast.selector" $ | nindent 6 }}
+      ballast.dev/role: {{ $d.role }}
   template:
     metadata:
-      labels: {{- include "ballast.labels" . | nindent 8 }}
+      labels: {{- include "ballast.labels" $ | nindent 8 }}
+        ballast.dev/role: {{ $d.role }}
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: {{ $s.port | quote }}
@@ -27,7 +46,11 @@ spec:
       {{- with $s.serviceAccount }}
       serviceAccountName: {{ . }}
       {{- end }}
-      {{- with $s.nodeSelector }}
+      {{- $nodes := $s.nodeSelector }}
+      {{- if $d.spare }}
+      {{- $nodes = merge (dict "karpenter.sh/capacity-type" "on-demand") $s.nodeSelector }}
+      {{- end }}
+      {{- with $nodes }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with $s.tolerations }}
@@ -41,7 +64,7 @@ spec:
       initContainers:
         # The cold-start arm's weights, in /weights before vLLM starts (ballast/coldstart/fetch.py).
         - name: weights
-          image: {{ default $s.image .Values.replay.image }}
+          image: {{ default $s.image $.Values.replay.image }}
           imagePullPolicy: {{ $s.imagePullPolicy }}
           command: ["ballast", "coldstart", "fetch", "--source", {{ $w | quote }}, "--dest", "/weights",
                     "--repo", {{ $s.vllm.model | quote }}, "--revision", {{ $s.vllm.revision | quote }}
@@ -172,7 +195,7 @@ spec:
             sizeLimit: 2Gi
         - name: middleware
           configMap:
-            name: {{ include "ballast.name" . }}-middleware
+            name: {{ include "ballast.name" $ }}-middleware
         {{- if eq $w "disk" }}
         - name: weights
           hostPath:
@@ -184,3 +207,4 @@ spec:
             sizeLimit: 40Gi
         {{- end }}
       {{- end }}
+{{- end }}

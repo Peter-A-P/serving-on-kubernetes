@@ -28,6 +28,8 @@ spec:
               value: {{ $k.scaleDownPods }}
               periodSeconds: {{ $k.scaleDownPeriodSeconds }}
   triggers:
+    # Only the scaled replicas count: the warm spare (ballast.dev/role=spare, PLAN.md 2.9) is
+    # outside the scaler. Prometheus maps the pod label to ballast_dev_role.
     # The HPA takes the larger of the two triggers' replica counts.
     - type: prometheus
       # AverageValue: the requests running, summed and divided by the replica count, are held
@@ -35,7 +37,7 @@ spec:
       metricType: AverageValue
       metadata:
         serverAddress: {{ $k.prometheus.address }}
-        query: sum(vllm:num_requests_running{namespace="{{ .Release.Namespace }}"}) or vector(0)
+        query: sum(vllm:num_requests_running{namespace="{{ .Release.Namespace }}",ballast_dev_role!="spare"}) or vector(0)
         threshold: {{ $k.runningThreshold | quote }}
         activationThreshold: {{ $k.activationThreshold | quote }}
     - type: prometheus
@@ -43,7 +45,7 @@ spec:
       metricType: AverageValue
       metadata:
         serverAddress: {{ $k.prometheus.address }}
-        query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}"}) or vector(0)
+        query: sum(vllm:num_requests_waiting{namespace="{{ .Release.Namespace }}",ballast_dev_role!="spare"}) or vector(0)
         threshold: {{ $k.threshold | quote }}
         activationThreshold: {{ $k.activationThreshold | quote }}
     {{- if .Values.zero.enabled }}

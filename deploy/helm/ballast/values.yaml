@@ -86,6 +86,12 @@ scaler:
   prometheus:
     address: http://prometheus-server.monitoring.svc.cluster.local
 
+# The warm spare for the reclaim runs (PLAN.md 2.9): one more ready replica outside the
+# scaler, on an on-demand node so the reclaim cannot take it, behind the same Service. The
+# scaler's query leaves it out, so the scaled replicas are counted as without it.
+spare:
+  enabled: false
+
 # Configuration D (PLAN.md 2.6, amended 2026-11-22): C with minReplicas 0. With no replica
 # there is no queue metric to wake on, so requests go through the KEDA HTTP add-on's
 # interceptor, which holds them while the first replica starts and tells KEDA to activate the

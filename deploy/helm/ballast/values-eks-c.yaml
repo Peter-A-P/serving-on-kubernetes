@@ -1,0 +1,30 @@
+# Configuration C on the L4 (PLAN.md 2.6): values-eks-l4.yaml with the scaler on, replicas
+# from one to three on the serve-gpu pool (spot first, on demand as the fallback). The reclaim
+# runs (PLAN.md 2.9, docs/reclaim.md) open their session with it and add the warm spare
+# (spare.enabled) for the arms that have one.
+server:
+  engine: vllm
+  imagePullPolicy: IfNotPresent
+  servedModel: smallprint-2b
+  replicas: 1
+  # The g6.xlarge has 4 vCPU and 16 GiB; the request leaves room for the node's own agents and
+  # the device plugin, and the memory is what loading the bf16 weights needs on the host.
+  resources:
+    requests:
+      cpu: "3"
+      memory: 10Gi
+    limits:
+      nvidia.com/gpu: 1
+  nodeSelector:
+    ballast.dev/pool: serve-gpu
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+scaler:
+  # The sealed thresholds (values.yaml, seal/scaler.json); nothing here changes them.
+  enabled: true
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system
