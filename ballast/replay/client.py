@@ -185,7 +185,10 @@ async def open_loop(
             )
         except TimeoutError:
             status = "timeout"
-        except ProviderError as exc:
+        except (ProviderError, httpx.HTTPError) as exc:
+            # The gateway wraps most failures as ProviderError, but a connection the server
+            # drops mid-stream (a replica going away) can reach here as httpx's own error. Either
+            # way it is a request that failed, recorded, never a crash that loses the run.
             status = f"error:{type(exc).__name__}"
         finally:
             state["in_flight"] -= 1

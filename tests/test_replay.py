@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
+import httpx
 import pytest
 import uvicorn
 from boundary import ChatRequest, ChatResponse, Gateway, Mode
@@ -46,10 +47,15 @@ class SlowServer:
     """A caller whose every response takes `latency_s`, and which can fail on cue."""
 
     def __init__(
-        self, latency_s: float, fail: set[str] | None = None, retried: set[str] | None = None
+        self,
+        latency_s: float,
+        fail: set[str] | None = None,
+        retried: set[str] | None = None,
+        dropped: set[str] | None = None,
     ) -> None:
         self.latency_s = latency_s
         self.fail = fail or set()
+        self.dropped = dropped or set()
         self.retried = retried or set()
         self.seen: list[str] = []
 
@@ -66,6 +72,8 @@ class SlowServer:
         await asyncio.sleep(self.latency_s)
         if f"r{rid}" in self.fail:
             raise ProviderError("connection dropped", 0, "")
+        if f"r{rid}" in self.dropped:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
         return cast(
             ChatResponse,
             SimpleNamespace(
@@ -114,6 +122,17 @@ def test_failures_and_timeouts_are_records_not_gaps() -> None:
     )
     assert [r.status for r in slow.records] == ["timeout", "timeout"]
     assert slow.failed == 2
+
+
+def test_a_connection_the_server_drops_is_a_failed_record_not_a_crash() -> None:
+    # Seen on EKS: a replica went away mid-stream and httpx's RemoteProtocolError, not the
+    # gateway's ProviderError, reached the sender and ended the whole replay.
+    server = SlowServer(0.01, dropped={"r1"})
+    result = asyncio.run(
+        open_loop(server, schedule(3, 0.01), build, run_id="t", purpose="test", timeout_s=5)
+    )
+    assert [r.ok for r in result.records] == [True, False, True]
+    assert result.records[1].status == "error:RemoteProtocolError"
 
 
 def test_a_retried_response_counts_as_failed() -> None:
