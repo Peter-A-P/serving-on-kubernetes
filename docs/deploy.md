@@ -63,6 +63,21 @@ EOF
 terraform init -migrate-state -force-copy
 ```
 
+**Applying a change to the bootstrap later** (the role's permissions grow with the project:
+Fault Injection Service for the reclaim runs was added on 2026-12-04). In CloudShell, upload
+the changed `github.tf` over the old one in `~/ballast-bootstrap/`, then:
+
+```
+cd ~/ballast-bootstrap
+export PATH=~/bin:$PATH TF_DATA_DIR=/tmp/tf-bootstrap
+terraform init
+terraform plan -var alert_email=YOU@EXAMPLE.COM   # expect one policy updated in place
+terraform apply -var alert_email=YOU@EXAMPLE.COM
+```
+
+Pass the same `-var` values as the first apply (and `create_github_oidc_provider=false` if it
+was needed), or the plan will want to change them too.
+
 ## 2. GitHub repository variables
 
 In the repository's Settings, Secrets and variables, Actions, **Variables** (not secrets; none

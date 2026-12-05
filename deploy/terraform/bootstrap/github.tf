@@ -178,6 +178,25 @@ data "aws_iam_policy_document" "github" {
     resources = ["arn:aws:events:*:${local.account}:rule/ballast*"]
   }
 
+  # Fault Injection Service: the reclaim runs' spot interruption notice (PLAN.md 2.9). An
+  # experiment acts through the session's ballast-fis role (passed under IamOnProjectNames),
+  # which may only interrupt instances tagged project=ballast. Region-limited.
+  statement {
+    sid = "FaultInjection"
+    actions = [
+      "fis:CreateExperimentTemplate", "fis:DeleteExperimentTemplate",
+      "fis:GetExperimentTemplate", "fis:ListExperimentTemplates", "fis:StartExperiment",
+      "fis:StopExperiment", "fis:GetExperiment", "fis:ListExperiments", "fis:TagResource",
+      "fis:UntagResource", "fis:ListTagsForResource",
+    ]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = local.regions
+    }
+  }
+
   # The budget refusal, the price file, the teardown check and the AMI lookups.
   statement {
     sid = "ReadOnlyLookups"
