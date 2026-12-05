@@ -47,8 +47,11 @@ runs in two locks, its first two arms and then its last two, in the sealed order
 
 
 1. Set the arm: Karpenter with or without its interruption queue, the spare on or off.
-2. Wait for the cluster to settle: one scaled replica ready, the spare ready if the arm has
-   one, nothing scaling.
+2. Wait for the cluster to settle: one scaled replica ready, on a spot node, the spare ready
+   if the arm has one, nothing scaling. A scaled replica that started on demand (spot was
+   full) is moved once by deleting its node claim; if Karpenter puts it on demand again, the
+   run goes ahead and step 4 records it as not a reclaim. Without this the first two runs
+   found nothing to reclaim (PLAN.md 2.9, second amendment).
 3. Start the replay Job, and beside it `ballast reclaim watch`: every 5 s, the ready scaled
    and spare replicas and the serve-gpu nodes.
 4. At 1,200 s after the replay's container started, `ballast reclaim kill` picks the node by

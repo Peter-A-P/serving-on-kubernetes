@@ -47,9 +47,10 @@ jobs:
     needs: arms
     runs-on: ubuntu-latest
     environment: aws
-    # Settle (up to 25 min, with the spare's cold start) + the hour + the collection; inside the
-    # role's two-hour credentials.
-    timeout-minutes: 115
+    # Settle (up to 40 min: the spare's cold start, or moving the scaled replica to spot) + the
+    # hour + the collection. The credentials are refreshed before the hour, so each stretch is
+    # inside the role's two hours.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -111,24 +112,46 @@ jobs:
             --set server.image="$image" --set replay.image="$cpu" --set spare.enabled="$spare" \
             --wait --timeout 25m
       - name: Settle
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
-          # One scaled replica ready and wanted, the spare ready if the arm has one, and no GPU
-          # node left over from the last run.
+          # One scaled replica ready and wanted, on a spot node, the spare ready if the arm has
+          # one, and no GPU node left over from the last run. A scaled replica that landed on
+          # demand (spot was full when it started) is moved once: its node claim is deleted and
+          # Karpenter, spot first, places it again. If it lands on demand again, spot is full
+          # and the run goes ahead; kill.json then records it as not a reclaim.
           want_nodes=1; [ "$SPARE" = true ] && want_nodes=2
+          moved=""
           while true; do
             desired=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.replicas}')
             ready=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.status.readyReplicas}')
             nodes=$(kubectl get nodes -l ballast.dev/pool=serve-gpu --no-headers | wc -l)
             spare_ready=$(kubectl -n ballast get deploy ballast-server-spare -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
-            echo "$(date -u +%T) desired ${desired} ready ${ready:-0} spare ${spare_ready:-0} gpu nodes ${nodes}"
+            node=$(kubectl -n ballast get pods -l ballast.dev/role=scaled \
+              --field-selector=status.phase=Running -o jsonpath='{.items[0].spec.nodeName}' 2>/dev/null || true)
+            kind=""
+            [ -n "$node" ] && kind=$(kubectl get node "$node" -o jsonpath='{.metadata.labels.karpenter\.sh/capacity-type}' 2>/dev/null || true)
+            echo "$(date -u +%T) desired ${desired} ready ${ready:-0} spare ${spare_ready:-0} gpu nodes ${nodes} scaled on ${kind:-?}"
             if [ "$desired" = 1 ] && [ "${ready:-0}" = 1 ] && [ "$nodes" = "$want_nodes" ] \
                && { [ "$SPARE" != true ] || [ "${spare_ready:-0}" = 1 ]; }; then
-              break
+              if [ "$kind" = spot ] || [ -n "$moved" ]; then
+                break
+              fi
+              claim=$(kubectl get nodeclaims -o json \
+                | jq -r --arg n "$node" '.items[] | select(.status.nodeName == $n) | .metadata.name')
+              echo "the scaled replica is on ${kind:-?} node $node: deleting node claim $claim once"
+              kubectl delete nodeclaim "$claim" --wait=false
+              moved=1
+              sleep 60
             fi
             sleep 20
           done
           kubectl get nodes -l ballast.dev/pool=serve-gpu -L karpenter.sh/capacity-type
+      - name: Fresh credentials for the hour
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
       - name: The hour, with a reclaim
         run: |
           mkdir -p reclaim

@@ -281,6 +281,17 @@ Amended 2026-12-05, before the first reclaim run, and sealed in `seal/reclaim.js
   drawn from a seed. Failures and latency are compared over the 900 s before and after the
   notice.
 
+Amended 2026-12-05, after the first two runs (session 1, part 1; nothing in the seal changes):
+neither was a reclaim. The standing scaled replica had been placed on an on-demand node when
+the session opened (spot was full then; spot nodes launched without trouble an hour later),
+and the scaler did not hold a second, spot, replica at 1,200 s, so the sealed rule found no
+node. Settling now also wants the scaled replica on spot, and moves it once if it is not (its
+node claim is deleted; Karpenter places it again, spot first); if it lands on demand a second
+time, spot is full and the run goes ahead as not a reclaim. The two runs are kept and reported
+as not reclaims, and part 1 is run again. The second run also ended early: a connection the
+server dropped reached the replay client as httpx's own error rather than the gateway's, and
+stopped the replay; it is now a failed request like any other.
+
 ### 2.10 The tree scorers, briefly and on purpose
 
 09's scorer decides in 0.56 ms at p99 on CPU, and 17's in single-digit milliseconds with its
