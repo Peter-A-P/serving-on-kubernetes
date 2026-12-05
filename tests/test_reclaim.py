@@ -58,6 +58,10 @@ def test_a_session_outside_the_schedule_is_refused(tmp_path: Path) -> None:
     assert sorted(schedule.session_arms(2, path)) == sorted(schedule.ARMS)
     with pytest.raises(schedule.ScheduleBroken):
         schedule.session_arms(3, path)
+    whole = schedule.session_arms(1, path)
+    assert schedule.session_arms(1, path, part=1) + schedule.session_arms(1, path, part=2) == whole
+    with pytest.raises(schedule.ScheduleBroken):
+        schedule.session_arms(1, path, part=3)
 
 
 def test_the_reclaim_seal_is_a_plan_amendment_file() -> None:

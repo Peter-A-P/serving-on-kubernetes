@@ -588,11 +588,14 @@ def reclaim_seal_cmd(
 
 
 @reclaim_app.command("arms")
-def reclaim_arms_cmd(session: int = typer.Option(..., help="Reclaim session, 1-based")) -> None:
+def reclaim_arms_cmd(
+    session: int = typer.Option(..., help="Reclaim session, 1-based"),
+    part: int = typer.Option(0, help="0: all four; 1 or 2: the first or second two"),
+) -> None:
     """The session's arms in their sealed order, as a JSON list (the workflow's matrix)."""
     from ballast.reclaim import schedule
 
-    typer.echo(json.dumps(schedule.session_arms(session)))
+    typer.echo(json.dumps(schedule.session_arms(session, part=part)))
 
 
 @reclaim_app.command("show")

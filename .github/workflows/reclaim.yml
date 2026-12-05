@@ -1,0 +1,208 @@
+# The spot reclaim runs (PLAN.md 2.9, docs/reclaim.md): half of one reclaim session's arms, one
+# after another in their sealed order (seal/reclaim.json); two arms fill one session lock. Each arm sets Karpenter's interruption
+# handler and the warm spare, waits for the cluster to settle, replays configuration C on the
+# ramp hour, and has FIS send the spot notice to the sealed node 1,200 s in. Open the session
+# with values-eks-c.yaml first. Refuses to run without a live session lock.
+name: reclaim
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "Reclaim session, 1 or 2 (seal/reclaim.json)"
+        required: true
+      part:
+        description: "1: the session's first two arms, 2: its last two (one session lock each)"
+        required: true
+
+concurrency:
+  group: replay
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+  BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+  VALUES: values-eks-c.yaml
+
+jobs:
+  arms:
+    runs-on: ubuntu-latest
+    outputs:
+      arms: ${{ steps.arms.outputs.arms }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - id: arms
+        run: echo "arms=$(uv run ballast reclaim arms --session "${{ inputs.session }}" --part "${{ inputs.part }}")" >> "$GITHUB_OUTPUT"
+
+  arm:
+    needs: arms
+    runs-on: ubuntu-latest
+    environment: aws
+    # Settle (up to 25 min, with the spare's cold start) + the hour + the collection; inside the
+    # role's two-hour credentials.
+    timeout-minutes: 115
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        arm: ${{ fromJSON(needs.arms.outputs.arms) }}
+    env:
+      ARM: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: The arm
+        run: |
+          tf() { terraform -chdir=deploy/terraform/session "$@"; }
+          tf init -input=false -backend-config="bucket=$BALLAST_STATE_BUCKET" \
+            -backend-config="region=$AWS_REGION" >/dev/null
+          aws eks update-kubeconfig --name "$(tf output -raw cluster_name)" --region "$AWS_REGION" >/dev/null
+          kubectl -n ballast get scaledobject ballast-server >/dev/null \
+            || { echo "the session was not opened with $VALUES: no scaler" >&2; exit 1; }
+          source deploy/versions.env
+          queue=""; spare=false
+          case "$ARM" in
+            none) ;;
+            handler) queue=$(tf output -raw karpenter_queue) ;;
+            spare) spare=true ;;
+            both) queue=$(tf output -raw karpenter_queue); spare=true ;;
+            *) echo "unknown arm $ARM" >&2; exit 1 ;;
+          esac
+          echo "arm $ARM: interruption queue '${queue}', spare $spare"
+          helm upgrade karpenter oci://public.ecr.aws/karpenter/karpenter --version "$KARPENTER_CHART" \
+            -n kube-system --reuse-values --set settings.interruptionQueue="$queue" --wait
+          kubectl -n kube-system get deploy karpenter -o json \
+            | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="INTERRUPTION_QUEUE") | "INTERRUPTION_QUEUE=\(.value)"'
+          image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          cpu=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
+          {
+            echo "IMAGE=$image"
+            echo "CPU_IMAGE=$cpu"
+            echo "FIS_ROLE=$(tf output -raw fis_role_arn)"
+            echo "SPARE=$spare"
+          } >> "$GITHUB_ENV"
+          helm upgrade ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
+            --set server.image="$image" --set replay.image="$cpu" --set spare.enabled="$spare" \
+            --wait --timeout 25m
+      - name: Settle
+        timeout-minutes: 25
+        run: |
+          # One scaled replica ready and wanted, the spare ready if the arm has one, and no GPU
+          # node left over from the last run.
+          want_nodes=1; [ "$SPARE" = true ] && want_nodes=2
+          while true; do
+            desired=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.replicas}')
+            ready=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.status.readyReplicas}')
+            nodes=$(kubectl get nodes -l ballast.dev/pool=serve-gpu --no-headers | wc -l)
+            spare_ready=$(kubectl -n ballast get deploy ballast-server-spare -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
+            echo "$(date -u +%T) desired ${desired} ready ${ready:-0} spare ${spare_ready:-0} gpu nodes ${nodes}"
+            if [ "$desired" = 1 ] && [ "${ready:-0}" = 1 ] && [ "$nodes" = "$want_nodes" ] \
+               && { [ "$SPARE" != true ] || [ "${spare_ready:-0}" = 1 ]; }; then
+              break
+            fi
+            sleep 20
+          done
+          kubectl get nodes -l ballast.dev/pool=serve-gpu -L karpenter.sh/capacity-type
+      - name: The hour, with a reclaim
+        run: |
+          mkdir -p reclaim
+          run="reclaim-${ARM}-${GITHUB_RUN_ID}"
+          echo "RUN=$run" >> "$GITHUB_ENV"
+          p=$(uv run ballast reclaim show p)
+          window=$(uv run ballast reclaim show window)
+          seed=$(uv run ballast reclaim show replay_seed)
+          notice_at=$(uv run ballast reclaim show notice_at_s)
+          helm template ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
+            --show-only templates/replay-job.yaml \
+            --set server.image="$IMAGE" --set replay.image="$CPU_IMAGE" \
+            --set replay.enabled=true --set replay.runName="$run" \
+            --set replay.configuration=C --set replay.window="$window" \
+            --set replay.p="$p" --set replay.seed="$seed" --set replay.environment=measured \
+            --set replay.upload="s3://$BALLAST_RESULTS_BUCKET/runs" > job.yaml
+          touch reclaim/.go && rm -f reclaim/.stop
+          uv run ballast reclaim watch --out reclaim/capacity.jsonl --stop reclaim/.stop > reclaim/watch.log 2>&1 &
+          watcher=$!
+          kubectl -n ballast apply -f job.yaml
+          # The notice is timed from the replay container's start (the replay's own clock starts
+          # a moment later; the summary measures the real offset from its records).
+          for _ in $(seq 1 120); do
+            started=$(kubectl -n ballast get pods -l "job-name=replay-$run" \
+              -o jsonpath='{.items[0].status.containerStatuses[0].state.running.startedAt}' 2>/dev/null || true)
+            [ -n "$started" ] && break
+            sleep 5
+          done
+          [ -n "$started" ] || { echo "the replay never started" >&2; touch reclaim/.stop; exit 1; }
+          at=$(python3 -c "import datetime as d,sys; print(d.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp() + float(sys.argv[2]))" "$started" "$notice_at")
+          echo "replay started $started; the notice at $(date -u -d "@${at%.*}" +%T)"
+          uv run ballast reclaim kill --at-unix "$at" --role-arn "$FIS_ROLE" --run-id "$run" \
+            --out reclaim/kill.json > reclaim/kill.log 2>&1 &
+          killer=$!
+          ok=""
+          for _ in $(seq 1 540); do
+            state=$(kubectl -n ballast get job "replay-$run" -o jsonpath='{.status.succeeded}/{.status.failed}')
+            case "$state" in
+              1/*) ok=1; break ;;
+              */1) ok=0; break ;;
+            esac
+            sleep 10
+          done
+          wait "$killer" || echo "the kill step failed: $(tail -5 reclaim/kill.log)"
+          cat reclaim/kill.log
+          touch reclaim/.stop
+          wait "$watcher" || true
+          kubectl -n ballast logs "job/replay-$run" --tail 20 || true
+          [ "$ok" = 1 ]
+      - name: Keep the run
+        if: always()
+        run: |
+          mkdir -p reclaim/replay
+          aws s3 cp --recursive "s3://$BALLAST_RESULTS_BUCKET/runs/$RUN/" reclaim/replay/ || true
+          if [ -f reclaim/capacity.jsonl ]; then
+            uv run ballast reclaim instances --samples reclaim/capacity.jsonl \
+              --out reclaim/instances.json || true
+          fi
+          kubectl get events -A -o json > reclaim/events.json || true
+          kubectl get nodeclaims -o json > reclaim/nodeclaims.json || true
+          kubectl -n kube-system logs deploy/karpenter --since=3h > reclaim/karpenter.log || true
+          echo "{\"arm\": \"$ARM\", \"session\": \"${{ inputs.session }}\", \"run\": \"$RUN\"}" > reclaim/arm.json
+          uv run ballast reclaim summary reclaim || true
+          aws s3 cp --recursive reclaim "s3://$BALLAST_RESULTS_BUCKET/reclaim/$GITHUB_RUN_ID/$ARM/" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reclaim-${{ github.run_id }}-${{ matrix.arm }}
+          path: reclaim/
+          include-hidden-files: false
+      - name: Back to the session's own setting
+        if: always()
+        run: |
+          source deploy/versions.env
+          q=$(terraform -chdir=deploy/terraform/session output -raw karpenter_queue)
+          helm upgrade karpenter oci://public.ecr.aws/karpenter/karpenter --version "$KARPENTER_CHART" \
+            -n kube-system --reuse-values --set settings.interruptionQueue="$q" --wait || true

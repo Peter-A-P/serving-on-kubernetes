@@ -215,3 +215,15 @@ and a slow arm does not fit in that. Each bundle lands in the results bucket und
 measured and why is in docs/coldstart.md. Close the session as always; the check lists the
 snapshot and the machine image as kept, and they must be gone at the end of the project
 (`teardown check --final`).
+
+## 10. A reclaim session
+
+Open a session with `values: values-eks-c.yaml` (configuration C on the L4) and a five-hour
+lock, then run the `reclaim` workflow with the reclaim session (1 or 2) and the part (1, then
+2 in the next lock): two arms, one after another in their sealed order (seal/reclaim.json).
+Each arm sets Karpenter's interruption queue and the warm spare, waits for the cluster to
+settle, replays the ramp hour and has Fault Injection Service send the sealed spot node its
+notice 1,200 s in. Needs the bootstrap's FIS permission (section 1, applied 2026-12-04 or
+later). Each run lands in the results bucket under `reclaim/<run id>/<arm>/` and in the run's
+artifacts; `ballast reclaim summary <dir>` prints its recovery. What is measured and why is in
+docs/reclaim.md.

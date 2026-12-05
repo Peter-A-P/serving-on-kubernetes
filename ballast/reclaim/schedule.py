@@ -89,9 +89,17 @@ def read(path: Path = SEALED) -> dict[str, Any]:
     return data
 
 
-def session_arms(session: int, path: Path = SEALED) -> list[str]:
-    """The arms of reclaim session `session` (1-based), in their sealed order."""
+def session_arms(session: int, path: Path = SEALED, *, part: int = 0) -> list[str]:
+    """The arms of reclaim session `session` (1-based), in their sealed order. Four hours of
+    replay do not fit in one session lock, so `part` 1 or 2 is the first or second two, run in
+    two locks one after the other; 0 is all four."""
     sessions: list[list[str]] = read(path)["sessions"]
     if not 1 <= session <= len(sessions):
         raise ScheduleBroken(f"the schedule has sessions 1 to {len(sessions)}, not {session}")
-    return sessions[session - 1]
+    arms = sessions[session - 1]
+    if part == 0:
+        return arms
+    if part not in (1, 2):
+        raise ScheduleBroken(f"part is 0, 1 or 2, not {part}")
+    half = len(arms) // 2
+    return arms[:half] if part == 1 else arms[half:]

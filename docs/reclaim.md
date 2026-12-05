@@ -42,6 +42,10 @@ order the arms run in each of the two sessions, drawn from seed 20261204:
 
 ## One run (`.github/workflows/reclaim.yml`)
 
+Four arms and their settling do not fit in one six-hour session lock, so each reclaim session
+runs in two locks, its first two arms and then its last two, in the sealed order.
+
+
 1. Set the arm: Karpenter with or without its interruption queue, the spare on or off.
 2. Wait for the cluster to settle: one scaled replica ready, the spare ready if the arm has
    one, nothing scaling.
