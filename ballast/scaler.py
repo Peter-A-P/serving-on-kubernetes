@@ -7,7 +7,8 @@ hold it:
 - `tests/test_chart.py`: the scaler block in `deploy/helm/ballast/values.yaml` equals the
   sealed one, field for field.
 - `ballast amendments` (run in CI over every pushed commit): a commit that changes or removes
-  a sealed file (`seal/scaler.json`, `seal/windows.json`) must also touch PLAN.md, so a change
+  a sealed file (`seal/scaler.json`, `seal/windows.json`, `seal/reclaim.json`) must also
+  touch PLAN.md, so a change
   to a frozen choice is always a plan amendment with its reason in the commit message. Adding
   the file is the freeze itself and needs no amendment.
 
@@ -31,7 +32,7 @@ VALUES = Path("deploy/helm/ballast/values.yaml")
 #: Not thresholds: wiring that may change without a plan amendment.
 WIRING = frozenset({"enabled", "prometheus"})
 #: Files whose every change is a plan amendment.
-AMENDMENT_FILES = ("seal/scaler.json", "seal/windows.json")
+AMENDMENT_FILES = ("seal/scaler.json", "seal/windows.json", "seal/reclaim.json")
 
 
 class FreezeBroken(ValueError):

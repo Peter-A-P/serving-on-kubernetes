@@ -1,0 +1,33 @@
+{
+  "arms": [
+    "none",
+    "handler",
+    "spare",
+    "both"
+  ],
+  "compare_s": 900.0,
+  "configuration": "C",
+  "digest": "0db3c152ba673124d1602477b6da467b5fa98f7621ca592cb3c3ecef1f3336ab",
+  "notice": "AWS FIS aws:ec2:send-spot-instance-interruptions, durationBeforeInterruption PT2M",
+  "notice_at_s": 1200.0,
+  "order_seed": 20261204,
+  "p": 0.03,
+  "replay_seed": 20261107,
+  "sealed_on": "2026-12-05",
+  "sessions": [
+    [
+      "spare",
+      "handler",
+      "none",
+      "both"
+    ],
+    [
+      "handler",
+      "spare",
+      "both",
+      "none"
+    ]
+  ],
+  "target": "the spot node of the serve-gpu pool that holds a ready scaled replica, the oldest by creation if several; none, and the run is kept but not counted as a reclaim",
+  "window": "ramp"
+}

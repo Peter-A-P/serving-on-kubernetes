@@ -6,6 +6,7 @@ import datetime as dt
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -554,3 +555,176 @@ def report_cmd(
         text = report.fill(text, "coldstart", report.coldstart_table(report.read_records(cold)))
         typer.echo(f"coldstart: {cold}")
     readme.write_text(text, encoding="utf-8")
+
+
+reclaim_app = typer.Typer(no_args_is_help=True, help="The spot reclaim runs (ballast/reclaim).")
+app.add_typer(reclaim_app, name="reclaim")
+
+
+@reclaim_app.command("seal")
+def reclaim_seal_cmd(
+    window: str = typer.Option("ramp"),
+    p: float = typer.Option(0.03),
+    replay_seed: int = typer.Option(20261107),
+    notice_at_s: float = typer.Option(1200.0),
+    compare_s: float = typer.Option(900.0),
+    order_seed: int = typer.Option(20261204),
+    runs_per_arm: int = typer.Option(2),
+) -> None:
+    """Seal the reclaim schedule, once, before the first reclaim run (PLAN.md 2.9)."""
+    from ballast.reclaim import schedule
+
+    out = schedule.seal(
+        sealed_on=dt.datetime.now(dt.UTC).date(),
+        window=window,
+        p=p,
+        replay_seed=replay_seed,
+        notice_at_s=notice_at_s,
+        compare_s=compare_s,
+        order_seed=order_seed,
+        runs_per_arm=runs_per_arm,
+    )
+    typer.echo(json.dumps(out, indent=2))
+
+
+@reclaim_app.command("arms")
+def reclaim_arms_cmd(session: int = typer.Option(..., help="Reclaim session, 1-based")) -> None:
+    """The session's arms in their sealed order, as a JSON list (the workflow's matrix)."""
+    from ballast.reclaim import schedule
+
+    typer.echo(json.dumps(schedule.session_arms(session)))
+
+
+@reclaim_app.command("show")
+def reclaim_show_cmd(key: str = typer.Argument(..., help="A field of seal/reclaim.json")) -> None:
+    """One sealed value, checked against the digest."""
+    from ballast.reclaim import schedule
+
+    typer.echo(schedule.read()[key])
+
+
+@reclaim_app.command("watch")
+def reclaim_watch_cmd(
+    out: Path = typer.Option(...),
+    stop: Path = typer.Option(..., help="Stop when this file exists"),
+    namespace: str = typer.Option("ballast"),
+    deployment: str = typer.Option("ballast-server"),
+) -> None:
+    """Sample the ready replicas and the GPU nodes every 5 s until the stop file appears."""
+    from ballast.coldstart import run as cs_run
+    from ballast.reclaim import watch
+
+    n = watch.watch(cs_run.kubectl, namespace=namespace, deployment=deployment, out=out, stop=stop)
+    typer.echo(f"{n} samples -> {out}")
+
+
+@reclaim_app.command("kill")
+def reclaim_kill_cmd(
+    at_unix: float = typer.Option(..., help="When to send the notice (wall clock)"),
+    role_arn: str = typer.Option(..., help="The session's ballast-fis role"),
+    run_id: str = typer.Option(...),
+    out: Path = typer.Option(...),
+    namespace: str = typer.Option("ballast"),
+) -> None:
+    """At the sealed moment, pick the node by the sealed rule and send it the spot notice."""
+    import time
+
+    import boto3
+
+    from ballast.coldstart import run as cs_run
+    from ballast.reclaim import kill
+
+    wait = at_unix - time.time()
+    if wait > 0:
+        time.sleep(wait)
+    picked = time.time()
+    nodes = json.loads(cs_run.kubectl(["get", "nodes", "-o", "json"]))["items"]
+    pods = json.loads(
+        cs_run.kubectl(["-n", namespace, "get", "pods", "-l", "ballast.dev/role", "-o", "json"])
+    )["items"]
+    node = kill.target(nodes, pods)
+    record: dict[str, Any] = {"run_id": run_id, "planned_unix": at_unix, "picked_unix": picked}
+    if node is None:
+        record["skipped"] = "no ready spot node holding a scaled replica at the sealed moment"
+    else:
+        iid = kill.instance_id(node)
+        session = boto3.session.Session()
+        account = session.client("sts").get_caller_identity()["Account"]
+        arn = f"arn:aws:ec2:{session.region_name}:{account}:instance/{iid}"
+        exp = kill.interrupt(
+            session.client("fis"), role_arn=role_arn, instance_arn=arn, run_id=run_id
+        )
+        record.update(
+            node=node["metadata"]["name"],
+            instance_id=iid,
+            zone=node["metadata"]["labels"].get("topology.kubernetes.io/zone"),
+            experiment_id=exp.get("id"),
+            experiment_status=exp.get("state", {}).get("status"),
+            experiment_reason=exp.get("state", {}).get("reason"),
+            notice_unix=kill.notice_unix(exp),
+        )
+    out.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+    typer.echo(json.dumps(record, default=str))
+
+
+@reclaim_app.command("instances")
+def reclaim_instances_cmd(
+    samples: Path = typer.Option(..., help="The run's capacity.jsonl"),
+    out: Path = typer.Option(...),
+) -> None:
+    """How each GPU instance seen during the run ended, as EC2 recorded it."""
+    import boto3
+
+    seen = sorted(
+        {
+            n["instance"]
+            for line in samples.read_text(encoding="utf-8").splitlines()
+            if line
+            for n in json.loads(line).get("nodes", [])
+            if str(n.get("instance", "")).startswith("i-")
+        }
+    )
+    ec2 = boto3.client("ec2")
+    ends: dict[str, str] = {}
+    for i in range(0, len(seen), 100):
+        for res in ec2.describe_instances(InstanceIds=seen[i : i + 100])["Reservations"]:
+            for inst in res["Instances"]:
+                ends[inst["InstanceId"]] = (
+                    inst.get("StateReason", {}).get("Code") or inst["State"]["Name"]
+                )
+    out.write_text(json.dumps(ends, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    typer.echo(json.dumps(ends))
+
+
+@reclaim_app.command("summary")
+def reclaim_summary_cmd(run: Path = typer.Argument(..., help="A reclaim run's directory")) -> None:
+    """The run's recovery (ballast/reclaim/recovery.py), printed and written to recovery.json."""
+    from ballast.reclaim import recovery, schedule
+
+    records = [
+        json.loads(x)
+        for x in (run / "replay" / "records.jsonl").read_text(encoding="utf-8").splitlines()
+        if x
+    ]
+    result = json.loads((run / "replay" / "result.json").read_text(encoding="utf-8"))
+    started = dt.datetime.fromisoformat(result["started_at_utc"]).timestamp()
+    samples = [
+        json.loads(x)
+        for x in (run / "capacity.jsonl").read_text(encoding="utf-8").splitlines()
+        if x
+    ]
+    instances_path = run / "instances.json"
+    instances = (
+        json.loads(instances_path.read_text(encoding="utf-8")) if instances_path.exists() else {}
+    )
+    rec = recovery.recovery(
+        records,
+        started_unix=started,
+        kill=json.loads((run / "kill.json").read_text(encoding="utf-8")),
+        samples=samples,
+        instances=instances,
+        span_s=float(schedule.read()["compare_s"]),
+    )
+    text = json.dumps(asdict(rec), indent=2)
+    (run / "recovery.json").write_text(text + "\n", encoding="utf-8")
+    typer.echo(text)

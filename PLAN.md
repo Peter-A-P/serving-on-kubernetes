@@ -263,6 +263,24 @@ handler's drain is triggered directly and the README says so). Four arms: no han
 spare, handler only, spare only, both. Real reclaims during measured runs are recorded and
 reported, never dropped.
 
+Amended 2026-12-05, before the first reclaim run, and sealed in `seal/reclaim.json`:
+
+- **The notice is Fault Injection Service's** in every arm
+  (`aws:ec2:send-spot-instance-interruptions`, two minutes, then AWS reclaims the instance),
+  not a plain termination: the arms then differ only in who listens. The week-0 check was not
+  done; the bootstrap gained the permission on 2026-12-04.
+- **Configuration C on the ramp hour at p 0.03**, the thinning the scaler was tuned at, and
+  the notice 1,200 s into the replay, to the oldest ready spot node of the serve-gpu pool that
+  holds a scaled replica. With none (spot full, every replica on demand), the run is kept and
+  reported but is not a reclaim. The busiest hour was set aside: it misses the latency target
+  with no reclaim at all, so recovery could not be told from overload.
+- **The handler is Karpenter's own** (its interruption queue); off is Karpenter without it.
+- **The warm spare is one more ready replica outside the scaler**, on an on-demand node so
+  the reclaim cannot take it, behind the same Service; the scaler's query leaves it out.
+- **Two runs an arm**, in two sessions, each session running the four arms once in an order
+  drawn from a seed. Failures and latency are compared over the 900 s before and after the
+  notice.
+
 ### 2.10 The tree scorers, briefly and on purpose
 
 09's scorer decides in 0.56 ms at p99 on CPU, and 17's in single-digit milliseconds with its
