@@ -182,6 +182,8 @@ data "aws_iam_policy_document" "github" {
   # experiment acts through the session's ballast-fis role (passed under IamOnProjectNames),
   # which may only interrupt instances tagged project=ballast. Region-limited.
   statement {
+    # StartExperiment also needs FIS's service-linked role in the account, which the
+    # bootstrap creates once (aws_iam_service_linked_role.fis), not this role.
     sid = "FaultInjection"
     actions = [
       "fis:CreateExperimentTemplate", "fis:DeleteExperimentTemplate",
@@ -217,4 +219,11 @@ resource "aws_iam_policy" "github" {
 resource "aws_iam_role_policy_attachment" "github" {
   role       = aws_iam_role.github.name
   policy_arn = aws_iam_policy.github.arn
+}
+
+# Fault Injection Service's own service-linked role, which every experiment runs beside.
+# StartExperiment creates it on first use if the caller may, and the GitHub role may not
+# (2026-12-05: AccessDenied on iam:CreateServiceLinkedRole), so it is made here, once.
+resource "aws_iam_service_linked_role" "fis" {
+  aws_service_name = "fis.amazonaws.com"
 }

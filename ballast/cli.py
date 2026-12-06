@@ -654,13 +654,21 @@ def reclaim_kill_cmd(
         session = boto3.session.Session()
         account = session.client("sts").get_caller_identity()["Account"]
         arn = f"arn:aws:ec2:{session.region_name}:{account}:instance/{iid}"
-        exp = kill.interrupt(
-            session.client("fis"), role_arn=role_arn, instance_arn=arn, run_id=run_id
-        )
         record.update(
             node=node["metadata"]["name"],
             instance_id=iid,
             zone=node["metadata"]["labels"].get("topology.kubernetes.io/zone"),
+        )
+        try:
+            exp = kill.interrupt(
+                session.client("fis"), role_arn=role_arn, instance_arn=arn, run_id=run_id
+            )
+        except Exception as exc:
+            # The run is still kept: kill.json says the notice was never sent, and why.
+            record["failed"] = f"{type(exc).__name__}: {exc}"
+            out.write_text(json.dumps(record, indent=2, default=str) + "\n", encoding="utf-8")
+            raise
+        record.update(
             experiment_id=exp.get("id"),
             experiment_status=exp.get("state", {}).get("status"),
             experiment_reason=exp.get("state", {}).get("reason"),

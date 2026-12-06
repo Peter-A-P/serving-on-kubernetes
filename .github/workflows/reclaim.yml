@@ -195,12 +195,14 @@ jobs:
             esac
             sleep 10
           done
-          wait "$killer" || echo "the kill step failed: $(tail -5 reclaim/kill.log)"
+          # A notice that could not be sent fails the arm (the run is still kept, below).
+          kill_ok=1
+          wait "$killer" || { kill_ok=0; echo "the kill step failed: $(tail -5 reclaim/kill.log)"; }
           cat reclaim/kill.log
           touch reclaim/.stop
           wait "$watcher" || true
           kubectl -n ballast logs "job/replay-$run" --tail 20 || true
-          [ "$ok" = 1 ]
+          [ "$ok" = 1 ] && [ "$kill_ok" = 1 ]
       - name: Keep the run
         if: always()
         run: |

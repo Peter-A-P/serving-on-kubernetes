@@ -292,6 +292,14 @@ as not reclaims, and part 1 is run again. The second run also ended early: a con
 server dropped reached the replay client as httpx's own error rather than the gateway's, and
 stopped the replay; it is now a failed request like any other.
 
+The second attempt at part 1 (run 47528920372) settled as intended, the scaled replica on spot
+in both arms, and replayed the hour with no failure in either, but neither was a reclaim
+again: FIS refused to start the experiment because its service-linked role did not exist in
+the account and the GitHub role may not create it. The bootstrap now creates it; `ballast
+reclaim kill` writes `kill.json` with the failure when the notice cannot be sent, and the arm
+fails. These two runs are also kept and reported as not reclaims, and part 1 is run a third
+time.
+
 ### 2.10 The tree scorers, briefly and on purpose
 
 09's scorer decides in 0.56 ms at p99 on CPU, and 17's in single-digit milliseconds with its
