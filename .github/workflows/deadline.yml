@@ -1,0 +1,79 @@
+# A session's own deadline (CLAUDE.md: no cluster outlives its session). `session open`
+# dispatches this the moment it takes the lock; it waits until the lock expires and then runs
+# the watchdog's reap, which does nothing if the session was closed or another one is live.
+#
+# Why, beside the hourly watchdog: GitHub runs scheduled workflows late or not at all when it
+# is busy. On 2026-12-05 the "hourly" watchdog ran at 01:50, 10:46 and 19:17 UTC, and a
+# session whose lock expired at 19:41 ran on for about four and a half hours until it was
+# closed by hand.
+#
+# A hosted job lives at most six hours and a lock as long, so the wait is cut at 5.5 hours and
+# the workflow dispatches itself again for the rest.
+name: deadline
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_id:
+        description: "The lock's session ID"
+        required: true
+      expires_at:
+        description: "The lock's expiry, ISO 8601"
+        required: true
+
+concurrency:
+  group: deadline-${{ inputs.session_id }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+  actions: write
+
+jobs:
+  reap:
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 355
+    env:
+      BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
+      BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+    steps:
+      - name: Wait for the expiry
+        id: wait
+        env:
+          SESSION_ID: ${{ inputs.session_id }}
+          EXPIRES_AT: ${{ inputs.expires_at }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          expiry=$(date -u -d "$EXPIRES_AT" +%s)
+          # Two minutes past the expiry, so the lock reads as expired.
+          left=$(( expiry + 120 - $(date -u +%s) ))
+          cap=19800
+          echo "session $SESSION_ID expires $EXPIRES_AT; ${left} s to wait"
+          if [ "$left" -gt "$cap" ]; then
+            sleep "$cap"
+            gh workflow run deadline.yml -R "$GITHUB_REPOSITORY" \
+              -f session_id="$SESSION_ID" -f expires_at="$EXPIRES_AT"
+            echo "reap=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$left" -gt 0 ] && sleep "$left"
+          echo "reap=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.wait.outputs.reap == 'yes'
+        uses: actions/checkout@v4
+      - if: steps.wait.outputs.reap == 'yes'
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - if: steps.wait.outputs.reap == 'yes'
+        run: uv sync --frozen --no-dev
+      - if: steps.wait.outputs.reap == 'yes'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - if: steps.wait.outputs.reap == 'yes'
+        run: uv run ballast teardown watchdog
+      - if: always() && steps.wait.outputs.reap == 'yes'
+        run: uv run ballast teardown check || true

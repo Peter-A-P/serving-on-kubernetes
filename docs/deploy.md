@@ -64,14 +64,15 @@ terraform init -migrate-state -force-copy
 ```
 
 **Applying a change to the bootstrap later** (the role's permissions grow with the project:
-Fault Injection Service for the reclaim runs was added on 2026-12-04). In CloudShell, upload
+Fault Injection Service for the reclaim runs was added on 2026-12-04, and FIS's
+service-linked role, which the GitHub role may not create, on 2026-12-05). In CloudShell, upload
 the changed `github.tf` over the old one in `~/ballast-bootstrap/`, then:
 
 ```
 cd ~/ballast-bootstrap
 export PATH=~/bin:$PATH TF_DATA_DIR=/tmp/tf-bootstrap
 terraform init
-terraform plan -var alert_email=YOU@EXAMPLE.COM   # expect one policy updated in place
+terraform plan -var alert_email=YOU@EXAMPLE.COM   # expect what the change says, e.g. one role to add
 terraform apply -var alert_email=YOU@EXAMPLE.COM
 ```
 
@@ -130,6 +131,11 @@ Actions, `session`, Run workflow:
 The **watchdog** (`watchdog.yml`) runs at 17 minutes past every hour once `AWS_ROLE_ARN` is
 set. With no live lock it deletes every hourly resource tagged to the project (or carrying the
 cluster tags Kubernetes and Karpenter add) through the AWS APIs, and sweeps idle interfaces.
+GitHub runs scheduled workflows late or skips them when busy (on 2026-12-05 the hourly run
+came at 01:50, 10:46 and 19:17 UTC, and a session whose lock expired at 19:41 ran on until it
+was closed by hand at 00:15), so `session open` also dispatches **`deadline.yml`** the moment
+it takes the lock: it waits until two minutes past that lock's expiry and runs the same reap,
+which does nothing if the session was closed or another is live.
 The check also lists **residue**: the project's VPCs and interfaces, which cost nothing but
 block the next destroy; it must be zero only at the end of the project. It never touches the kept
 caches.

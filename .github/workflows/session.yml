@@ -2,7 +2,8 @@
 # in it; `close` empties the cluster, destroys it and runs the teardown check, which must find
 # nothing hourly left (CLAUDE.md: no cluster outlives its session). Between the two, the work
 # of the session runs from its own workflows. The hourly watchdog (watchdog.yml) reaps a
-# session that is never closed once its lock expires.
+# session that is never closed once its lock expires, and deadline.yml, dispatched by `open`,
+# does the same at the lock's own expiry in case the hourly run is late.
 name: session
 
 on:
@@ -45,6 +46,10 @@ jobs:
     if: inputs.action == 'open'
     runs-on: ubuntu-latest
     environment: aws
+    permissions:
+      id-token: write
+      contents: read
+      actions: write
     # Room for the worst case: terraform (15 min), a GPU rollout's 30-minute wait, then the
     # undo (20 min). A job that hits this limit is cancelled, and a cancelled job skips the
     # undo, leaving the cluster to the watchdog at lock expiry.
@@ -76,6 +81,15 @@ jobs:
           PURPOSE: ${{ inputs.purpose }}
           HOURS: ${{ inputs.hours }}
         run: uv run ballast session open --estimate-usd "$ESTIMATE" --purpose "$PURPOSE" --hours "$HOURS"
+
+      # The session's own deadline: reaped at expiry even if GitHub skips the hourly watchdog.
+      - name: Set the deadline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSION_ID: ${{ steps.lock.outputs.session_id }}
+          EXPIRES_AT: ${{ steps.lock.outputs.expires_at }}
+        run: |
+          gh workflow run deadline.yml -R "$GITHUB_REPOSITORY"             -f session_id="$SESSION_ID" -f expires_at="$EXPIRES_AT"
 
       - name: The server image, built once per commit
         id: image
