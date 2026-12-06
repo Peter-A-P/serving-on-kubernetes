@@ -91,6 +91,14 @@ are deleted. The snapshot and the image are kept resources, listed by every tear
 
 A start that never becomes ready is recorded with its reason and counted, never dropped.
 
+Before its first round each arm runs a preflight that fails in a minute or two if the arm
+cannot work: the pool `cs-<arm>` missing (the session was opened with other values), its node
+class not ready, a snapshot it maps missing or incomplete, the deployment missing, or no
+weights where the s3 arm reads them. It reads the cluster and AWS only. The arm's job limit
+follows its rounds: 140 minutes for one, 255 for two, 355 for three (each round keeps its own
+115). The long failed runs of 2026-12-03 and 04 were slow starts that worked, which no
+preflight can tell from good ones; the parallel pre-read is what fixed them.
+
 ## The intervals (`ballast/coldstart/timeline.py`)
 
 | Interval | From | To |

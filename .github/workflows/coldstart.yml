@@ -97,7 +97,9 @@ jobs:
     needs: bake
     runs-on: ubuntu-latest
     environment: aws
-    timeout-minutes: 355
+    # What the requested rounds need: about 10 min of setup, 115 per round (each round's own
+    # step limit), 10 of cleanup; indexed by the arm's rounds, 1 to 3.
+    timeout-minutes: ${{ fromJSON('[140, 140, 255, 355]')[fromJSON(inputs.rounds)[matrix.arm] || 1] }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -150,6 +152,31 @@ jobs:
             --set server.image="$image" --set replay.image="$cpu" --set replay.serviceAccount= \
             --set server.replicas=0 --set "server.nodeSelector.ballast\.dev/pool=cs-$ARM" \
             "${extra[@]}"
+          echo "WEIGHTS_URI=s3://$bucket/$repo/$revision" >> "$GITHUB_ENV"
+      # Fails in a minute or two when the arm cannot work, before a round's 115 minutes: the
+      # session opened without the cold-start pools, a node class Karpenter cannot use (a
+      # missing AMI or snapshot, an unsubstituted ID), or no weights where the s3 arm reads
+      # them. It reads the cluster and AWS only; nothing measured is touched. (The long
+      # failures of 2026-12-03 and 04 were slow but working starts, which no preflight can
+      # tell from a good one; the parallel pre-read fixed those.)
+      - name: Preflight
+        timeout-minutes: 5
+        run: |
+          fail() { echo "preflight: $*" >&2; exit 1; }
+          kubectl get nodepool "cs-$ARM" >/dev/null 2>&1             || fail "no node pool cs-$ARM: was the session opened with $VALUES?"
+          class=$(kubectl get nodepool "cs-$ARM" -o jsonpath='{.spec.template.spec.nodeClassRef.name}')
+          ready=$(kubectl get ec2nodeclass "$class" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+          [ "$ready" = True ] || fail "node class $class is not ready: $(kubectl get ec2nodeclass "$class" -o jsonpath='{.status.conditions}')"
+          for snap in $(kubectl get ec2nodeclass "$class" -o jsonpath='{.spec.blockDeviceMappings[*].ebs.snapshotID}'); do
+            state=$(aws ec2 describe-snapshots --snapshot-ids "$snap" --query 'Snapshots[0].State' --output text 2>/dev/null || true)
+            [ "$state" = completed ] || fail "snapshot $snap in $class is ${state:-missing}"
+          done
+          kubectl -n ballast get deploy "cs-$ARM-server" >/dev/null || fail "no deployment cs-$ARM-server"
+          if [ "$ARM" = s3 ]; then
+            n=$(aws s3 ls --recursive "$WEIGHTS_URI/" | wc -l)
+            [ "$n" -gt 0 ] || fail "no weights under $WEIGHTS_URI"
+          fi
+          echo "preflight: cs-$ARM, node class $class ready, snapshots complete"
       - name: The starts, round 1
         if: success()
         timeout-minutes: 115

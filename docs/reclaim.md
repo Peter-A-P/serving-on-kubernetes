@@ -46,7 +46,11 @@ Four arms and their settling do not fit in one six-hour session lock, so each re
 runs in two locks, its first two arms and then its last two, in the sealed order.
 
 
-1. Set the arm: Karpenter with or without its interruption queue, the spare on or off.
+1. Preflight, in a minute: FIS's service-linked role and the session's `ballast-fis` role
+   exist, the serve-gpu pool exists, can launch spot and has a ready node class, and for an
+   arm with the spare, the on-demand G quota has room for it. Without the first, run
+   47528920372 replayed two full hours before FIS refused the notice. Then set the arm:
+   Karpenter with or without its interruption queue, the spare on or off.
 2. Wait for the cluster to settle: one scaled replica ready, on a spot node, the spare ready
    if the arm has one, nothing scaling. A scaled replica that started on demand (spot was
    full) is moved once by deleting its node claim; if Karpenter puts it on demand again, the

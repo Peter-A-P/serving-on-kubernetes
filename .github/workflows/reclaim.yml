@@ -96,6 +96,27 @@ jobs:
             *) echo "unknown arm $ARM" >&2; exit 1 ;;
           esac
           echo "arm $ARM: interruption queue '${queue}', spare $spare"
+          # Preflight, before the helm waits (up to 25 min) and Settle (up to 40): fails in a
+          # minute when the arm could not end in a reclaim. Reads only; the replay, the notice's
+          # timing and seal/ are untouched.
+          fail() { echo "preflight: $*" >&2; exit 1; }
+          # FIS starts no experiment without its service-linked role (run 47528920372: both
+          # arms replayed a full hour, then StartExperiment was refused).
+          aws iam get-role --role-name AWSServiceRoleForFIS >/dev/null 2>&1             || fail "no FIS service-linked role: apply the bootstrap (docs/deploy.md section 1)"
+          fis_role=$(tf output -raw fis_role_arn)
+          aws iam get-role --role-name "${fis_role##*/}" >/dev/null || fail "no role $fis_role"
+          # The pool the reclaim targets, and a node class Karpenter can launch from.
+          kubectl get nodepool serve-gpu >/dev/null 2>&1 || fail "no serve-gpu node pool"
+          class=$(kubectl get nodepool serve-gpu -o jsonpath='{.spec.template.spec.nodeClassRef.name}')
+          ready=$(kubectl get ec2nodeclass "$class" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')
+          [ "$ready" = True ] || fail "node class $class is not ready"
+          # The sealed rule picks a spot node: no spot capacity type in the pool, no reclaim.
+          kubectl get nodepool serve-gpu -o json             | jq -e '[.spec.template.spec.requirements[] | select(.key == "karpenter.sh/capacity-type") | .values[]] | index("spot")' >/dev/null             || fail "serve-gpu cannot launch spot"
+          # The spare needs one on-demand G instance (4 vCPU) beside whatever else runs.
+          if [ "$spare" = true ]; then
+            q=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA               --query 'Quota.Value' --output text 2>/dev/null || echo 0)
+            [ "${q%.*}" -ge 4 ] || fail "on-demand G quota is ${q} vCPU; the spare needs 4"
+          fi
           helm upgrade karpenter oci://public.ecr.aws/karpenter/karpenter --version "$KARPENTER_CHART" \
             -n kube-system --reuse-values --set settings.interruptionQueue="$queue" --wait
           kubectl -n kube-system get deploy karpenter -o json \
