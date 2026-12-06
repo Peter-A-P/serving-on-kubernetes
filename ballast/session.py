@@ -44,11 +44,14 @@ if TYPE_CHECKING:
     from mypy_boto3_ec2.type_defs import FilterTypeDef, TagTypeDef
     from mypy_boto3_eks import EKSClient
     from mypy_boto3_elbv2 import ElasticLoadBalancingv2Client
+    from mypy_boto3_iam import IAMClient
     from mypy_boto3_s3 import S3Client
 
 TAG_KEY = "project"
 TAG_VALUE = "ballast"
 CLUSTER_PREFIX = "ballast"
+# The role Karpenter's nodes run as (deploy/terraform/session/main.tf, node_iam_role_name).
+NODE_ROLE = "ballast-karpenter-node"
 #: PLAN.md section 7: hard cap CA$150, at 1.35 CAD/USD.
 CAP_USD = 111.0
 LOCK_HOURS = 6.0
@@ -449,6 +452,30 @@ def sweep(regions: Sequence[Clients]) -> list[Leftover]:
                 raise
             continue
         done.append(x)
+    return done
+
+
+def sweep_profiles(iam: IAMClient, role: str = NODE_ROLE) -> list[Leftover]:
+    """Delete the instance profiles Karpenter made for the node role and left behind, so
+    `terraform destroy` can delete the role. Karpenter creates one per EC2NodeClass under
+    the path /karpenter/ and deletes it with the node class; a node class whose deletion
+    waits on a NodeClaim that never launched outlives Karpenter's uninstall and keeps its
+    profile (2026-12-06: destroy failed on the role). Profiles outside /karpenter/ are
+    Terraform's and are left to it. They cost nothing; this only unblocks the destroy."""
+    done: list[Leftover] = []
+    try:
+        profiles = iam.list_instance_profiles_for_role(RoleName=role)["InstanceProfiles"]
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") == "NoSuchEntity":
+            return done
+        raise
+    for p in profiles:
+        if not p["Path"].startswith("/karpenter/"):
+            continue
+        name = p["InstanceProfileName"]
+        iam.remove_role_from_instance_profile(InstanceProfileName=name, RoleName=role)
+        iam.delete_instance_profile(InstanceProfileName=name)
+        done.append(Leftover("residue", "iam:instance-profile", "global", name, p["Path"]))
     return done
 
 

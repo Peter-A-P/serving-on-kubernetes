@@ -203,6 +203,24 @@ def test_a_left_interface_in_a_project_vpc_is_residue(aws: list[s.Clients]) -> N
     assert len(c.ec2.describe_network_interfaces()["NetworkInterfaces"]) == 1
 
 
+def test_sweep_frees_the_node_role_from_a_profile_karpenter_left(aws: list[s.Clients]) -> None:
+    # The 2026-12-06 close: a node class outlived Karpenter, its instance profile kept the node
+    # role, and destroy could not delete the role. Only Karpenter's own profiles go.
+    import boto3
+
+    iam = boto3.client("iam")
+    iam.create_role(RoleName=s.NODE_ROLE, AssumeRolePolicyDocument="{}")
+    for name, path in [("ballast_123", "/karpenter/us-east-1/ballast/abc/"), ("tf-own", "/")]:
+        iam.create_instance_profile(InstanceProfileName=name, Path=path)
+        iam.add_role_to_instance_profile(InstanceProfileName=name, RoleName=s.NODE_ROLE)
+    swept = s.sweep_profiles(iam)
+    assert [(x.service, x.id) for x in swept] == [("iam:instance-profile", "ballast_123")]
+    left = iam.list_instance_profiles_for_role(RoleName=s.NODE_ROLE)["InstanceProfiles"]
+    assert [p["InstanceProfileName"] for p in left] == ["tf-own"]
+    assert s.sweep_profiles(iam) == []
+    assert s.sweep_profiles(iam, role="ballast-absent") == []
+
+
 # --- close, reap, watchdog --------------------------------------------------------------
 
 

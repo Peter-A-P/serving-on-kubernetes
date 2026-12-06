@@ -123,7 +123,9 @@ Actions, `session`, Run workflow:
 - **close**: `deploy/eks/down.sh` deletes the chart and Karpenter's node pools and waits for
   every node Karpenter launched to go (they are not in Terraform's state), `ballast teardown
   sweep` deletes any idle network interface the VPC CNI left in the VPC (one held a subnet
-  and failed a destroy on 2026-11-28), `terraform destroy` removes the rest (with one more
+  and failed a destroy on 2026-11-28) and any instance profile Karpenter left holding its
+  node role (a node class waiting on a NodeClaim that never launched outlived Karpenter on
+  2026-12-06, and its profile failed the destroy on the role), `terraform destroy` removes the rest (with one more
   sweep and a second try if it fails), and `ballast session close` runs the teardown check: it drops
   the lock only if nothing hourly is left, and otherwise fails, keeps the lock, and leaves
   the leftovers to the watchdog on expiry.

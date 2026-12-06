@@ -350,8 +350,12 @@ def teardown_watchdog_cmd() -> None:
 
 @teardown_app.command("sweep")
 def teardown_sweep_cmd() -> None:
-    """Delete idle network interfaces left in the project's VPCs (they block `terraform destroy`)."""
-    for x in session_mod.sweep(_regions()):
+    """Delete what blocks `terraform destroy`: idle network interfaces left in the project's
+    VPCs, and instance profiles Karpenter left holding its node role."""
+    import boto3
+
+    swept = session_mod.sweep(_regions()) + session_mod.sweep_profiles(boto3.client("iam"))
+    for x in swept:
         typer.echo(f"swept {x.service} {x.id} ({x.region}) {x.detail}")
 
 

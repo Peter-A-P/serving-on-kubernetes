@@ -101,6 +101,10 @@ data "aws_iam_policy_document" "github" {
       "arn:aws:iam::${local.account}:role/ballast-*",
       "arn:aws:iam::${local.account}:policy/ballast-*",
       "arn:aws:iam::${local.account}:instance-profile/ballast*",
+      # Karpenter's own profiles for the node role, under /karpenter/<region>/<cluster>/: one
+      # left behind holds the role and fails `terraform destroy` until `teardown sweep`
+      # removes it (2026-12-06).
+      "arn:aws:iam::${local.account}:instance-profile/karpenter/*/ballast/*",
     ]
   }
 

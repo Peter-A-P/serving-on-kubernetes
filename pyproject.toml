@@ -55,9 +55,9 @@ dev = [
   # The teardown check and the watchdog are tested against moto, a local AWS mock, so that
   # "a resource left behind fails the check" is proved without an AWS account. 5.x is the
   # line with the single mock_aws decorator the tests use.
-  "moto[ce,ec2,eks,elbv2,resourcegroupstaggingapi,s3]>=5,<6",
+  "moto[ce,ec2,eks,elbv2,iam,resourcegroupstaggingapi,s3]>=5,<6",
   # Types for the boto3 clients mypy --strict checks; the same major line as boto3.
-  "boto3-stubs[ce,ec2,eks,elb,elbv2,s3]>=1.35,<2",
+  "boto3-stubs[ce,ec2,eks,elb,elbv2,iam,s3]>=1.35,<2",
 ]
 
 [project.scripts]
