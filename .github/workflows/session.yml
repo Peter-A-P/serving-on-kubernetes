@@ -149,6 +149,7 @@ jobs:
       # A session that failed to open must not be left half built. Only after the lock was
       # ours: a refusal means another session is live, and its cluster is not ours to destroy.
       - name: Undo a failed open
+        id: undo
         if: failure() && steps.lock.outcome == 'success'
         run: |
           bash deploy/eks/down.sh || true
@@ -157,10 +158,28 @@ jobs:
             -var region="$AWS_REGION" || true
           uv run ballast session close
 
+      # The open undid itself and dropped the lock clean: its deadline has nothing to guard.
+      - name: Cancel the deadline
+        if: failure() && steps.lock.outcome == 'success' && steps.undo.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSION_ID: ${{ steps.lock.outputs.session_id }}
+        run: |
+          # Exact match on the run's name (deadline.yml's run-name): never another session's.
+          [ -n "$SESSION_ID" ] || { echo "no session ID; nothing cancelled"; exit 0; }
+          gh run list -R "$GITHUB_REPOSITORY" --workflow deadline.yml --limit 100             --json databaseId,displayTitle,status             -q ".[] | select(.displayTitle == \"deadline $SESSION_ID\" and .status != \"completed\") | .databaseId"             | while read -r id; do
+                echo "cancelling deadline run $id"
+                gh run cancel "$id" -R "$GITHUB_REPOSITORY" || true
+              done
+
   close:
     if: inputs.action == 'close'
     runs-on: ubuntu-latest
     environment: aws
+    permissions:
+      id-token: write
+      contents: read
+      actions: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -180,6 +199,12 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v4.3.1
+      # Which session this closes, read before the lock is dropped.
+      - name: The session
+        id: which
+        run: |
+          uv run ballast session show | tee lock.json
+          echo "session_id=$(jq -r '.session_id // empty' lock.json 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
       - run: |
           terraform -chdir=deploy/terraform/session init -input=false \
             -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
@@ -198,5 +223,20 @@ jobs:
           destroy || { uv run ballast teardown sweep; destroy; }
       # Runs even if destroy failed: the check says what is left, and keeps the lock if so.
       - name: Teardown check, and drop the lock only if clean
+        id: check
         if: always()
         run: uv run ballast session close
+      # Only after a clean check: a lock kept because something is left keeps its deadline,
+      # which reaps at expiry.
+      - name: Cancel the deadline
+        if: always() && steps.check.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSION_ID: ${{ steps.which.outputs.session_id }}
+        run: |
+          # Exact match on the run's name (deadline.yml's run-name): never another session's.
+          [ -n "$SESSION_ID" ] || { echo "no session ID; nothing cancelled"; exit 0; }
+          gh run list -R "$GITHUB_REPOSITORY" --workflow deadline.yml --limit 100             --json databaseId,displayTitle,status             -q ".[] | select(.displayTitle == \"deadline $SESSION_ID\" and .status != \"completed\") | .databaseId"             | while read -r id; do
+                echo "cancelling deadline run $id"
+                gh run cancel "$id" -R "$GITHUB_REPOSITORY" || true
+              done

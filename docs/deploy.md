@@ -135,7 +135,10 @@ GitHub runs scheduled workflows late or skips them when busy (on 2026-12-05 the 
 came at 01:50, 10:46 and 19:17 UTC, and a session whose lock expired at 19:41 ran on until it
 was closed by hand at 00:15), so `session open` also dispatches **`deadline.yml`** the moment
 it takes the lock: it waits until two minutes past that lock's expiry and runs the same reap,
-which does nothing if the session was closed or another is live.
+which does nothing if the session was closed or another is live. A close whose teardown check
+is clean (and an open that undid itself cleanly) cancels that session's deadline runs, found by
+their name, `deadline <session id>`, so no runner sleeps for a session that is over; a close
+that keeps the lock leaves its deadline to reap at expiry.
 The check also lists **residue**: the project's VPCs and interfaces, which cost nothing but
 block the next destroy; it must be zero only at the end of the project. It never touches the kept
 caches.

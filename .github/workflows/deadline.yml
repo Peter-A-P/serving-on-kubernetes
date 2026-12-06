@@ -7,9 +7,16 @@
 # session whose lock expired at 19:41 ran on for about four and a half hours until it was
 # closed by hand.
 #
+# `session close` (and an open that undid itself) cancels this run once the lock is dropped
+# clean, so it does not hold a runner asleep for a session that is over; a close that keeps the
+# lock leaves it to reap at expiry.
+#
 # A hosted job lives at most six hours and a lock as long, so the wait is cut at 5.5 hours and
 # the workflow dispatches itself again for the rest.
 name: deadline
+# The session ID in the run's name is how `session close` finds this session's deadline runs,
+# and only them, to cancel once the session is closed clean.
+run-name: deadline ${{ inputs.session_id }}
 
 on:
   workflow_dispatch:
