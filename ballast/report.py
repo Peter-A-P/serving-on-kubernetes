@@ -9,17 +9,24 @@ registry and bucket names in them, so they stay in the results bucket. `ballast 
 extract` reduces each to its timeline (`ballast/coldstart/timeline.py`) in
 `results/coldstart.jsonl`, which is committed and is what the table is made from. A failed
 start is a record too, counted beside its arm.
+
+Reclaims: the same, from each run's bundle (`.github/workflows/reclaim.yml`); `ballast reclaim
+extract` writes `results/reclaim.jsonl`. A run that was not a reclaim (no spot node to take,
+the notice refused, the arm never started) is a record with its reasons and is counted.
 """
 
 from __future__ import annotations
 
 import json
+import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from ballast.coldstart import timeline
+from ballast.reclaim import recovery
 
 #: The arms in the order the README lists them, and the name each row is given.
 ARMS = {
@@ -104,6 +111,186 @@ def coldstart_table(records: Sequence[Mapping[str, Any]]) -> str:
         else:
             cells = [_cell([float(r[f]) for r in mine]) for _, f in COLUMNS]
         lines.append(f"| {label} | {len(mine)} | {failed} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+#: The reclaim arms in the order the README lists them (PLAN.md 2.9).
+RECLAIM_ARMS = {
+    "none": "Neither",
+    "handler": "Handler only",
+    "spare": "Spare only",
+    "both": "Handler and spare",
+}
+
+_RUN_DIR = re.compile(r"^reclaim-(\d+)-([a-z]+)$")
+
+
+def _finite(x: float | None) -> float | None:
+    """JSON has no infinity: a p95 no request reached, or a NaN, is stored as null."""
+    return x if x is not None and math.isfinite(x) else None
+
+
+def _json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def reclaim_record(run: Path, *, span_s: float) -> dict[str, Any]:
+    """One reclaim run as a committed record: its recovery, or why it was not a reclaim."""
+    m = _RUN_DIR.match(run.name)
+    if m is None:
+        raise ValueError(f"{run.name} is not a reclaim-<run>-<arm> directory")
+    arm = _json(run / "arm.json") or {}
+    claims = _json(run / "nodeclaims.json") or {}
+    types = sorted(
+        {
+            str(c["metadata"]["labels"]["node.kubernetes.io/instance-type"])
+            for c in claims.get("items", [])
+            if "node.kubernetes.io/instance-type" in c.get("metadata", {}).get("labels", {})
+        }
+    )
+    base: dict[str, Any] = {
+        "run": m.group(1),
+        "arm": arm.get("arm", m.group(2)),
+        "session": int(arm["session"]) if arm.get("session") else None,
+        "instance_types": types,
+    }
+    kill = _json(run / "kill.json")
+    reasons: list[str] = []
+    if not (run / "replay" / "records.jsonl").is_file():
+        if not arm.get("run"):
+            reasons.append("the arm never started: its setup failed before the replay")
+            if "InsufficientInstanceCapacity" in (run / "events.json").read_text(encoding="utf-8"):
+                reasons.append("EC2 had no capacity for a GPU node it needed")
+        else:
+            reasons.append("the replay stopped early and kept no records")
+    if kill is None:
+        if arm.get("run"):
+            reasons.append("no notice was sent and none recorded")
+    elif "skipped" in kill:
+        reasons.append(f"no notice: {kill['skipped']}")
+    elif "failed" in kill:
+        reasons.append(f"no notice: {str(kill['failed']).split(':')[0]}")
+    if reasons:
+        date = re.search(r'"time":"(\d{4}-\d\d-\d\d)', _text(run / "karpenter.log"))
+        return {
+            **base,
+            "date": date.group(1) if date else "",
+            "reclaim": False,
+            "reasons": reasons,
+            "unplanned": _unplanned(run, kill),
+        }
+    started = str(_json(run / "replay" / "result.json")["started_at_utc"])
+    rec = recovery.load(run, span_s=span_s)
+    return {
+        **base,
+        "date": started[:10],
+        "reclaim": rec.reclaimed,
+        "zone": str(kill.get("zone", "")) if kill else "",
+        "region": str(kill.get("zone", ""))[:-1] if kill else "",
+        "notice_s": rec.notice_s,
+        "capacity_before": rec.capacity_before,
+        "lowest_capacity": rec.lowest_capacity,
+        "seconds_to_full": _finite(rec.seconds_to_full),
+        "sent_before": rec.sent_before,
+        "failed_before": rec.failed_before,
+        "sent_after": rec.sent_after,
+        "failed_after": rec.failed_after,
+        "failed_total": rec.failed_total,
+        "p95_before_s": _finite(rec.p95_before_s),
+        "p95_after_s": _finite(rec.p95_after_s),
+        "unplanned": list(rec.unplanned),
+    }
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _unplanned(run: Path, kill: Mapping[str, Any] | None) -> list[str]:
+    target = str((kill or {}).get("instance_id", ""))
+    ends: dict[str, str] = _json(run / "instances.json") or {}
+    return sorted(i for i, why in ends.items() if why == recovery.SPOT_TERMINATION and i != target)
+
+
+def reclaim_extract(runs: Iterable[Path], *, span_s: float) -> list[dict[str, Any]]:
+    """Records for the run directories, by run and arm; a directory seen twice is refused."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in runs:
+        if r.name in out:
+            raise ValueError(f"{r.name} appears twice")
+        out[r.name] = reclaim_record(r, span_s=span_s)
+    return [out[k] for k in sorted(out)]
+
+
+def _seconds(values: Sequence[float | None]) -> str:
+    """Median and 95% bootstrap interval; a run that never got there counts as inf."""
+    # numpy interpolates inf into nan, so never is a finite stand-in far past any run.
+    never = 1e18
+    xs = [never if v is None or math.isinf(v) else float(v) for v in values]
+    if len(xs) == 1:  # one run has no spread to bootstrap: say so, never [x, x]
+        return f"{_num(math.inf if xs[0] == never else xs[0])} (one run)"
+    med, lo, hi = (math.inf if x >= never / 2 else x for x in timeline.median_ci(xs))
+    return f"{_num(med)} [{_num(lo)}, {_num(hi)}]"
+
+
+def _num(x: float) -> str:
+    if math.isinf(x):
+        return "inf"
+    return f"{x:.1f}" if abs(x) < 10 else f"{x:.0f}"
+
+
+def _share(k: int, n: int) -> str:
+    if n == 0:
+        return ""
+    lo, hi = recovery.wilson(k, n)
+    d = 1 if hi < 0.1 else 0  # 4 of 958 is 0.4%, not 0%
+    return f"{k} of {n}, {100 * k / n:.{d}f}% [{100 * lo:.{d}f}, {100 * hi:.{d}f}]"
+
+
+def reclaim_table(records: Sequence[Mapping[str, Any]], seal: Mapping[str, Any]) -> str:
+    """The reclaim table, its caption first. Every run is counted; only reclaims are measured."""
+    if not records:
+        raise ValueError("no reclaim run to report")
+    good = [r for r in records if r["reclaim"]]
+    machines = sorted({t for r in records for t in r["instance_types"]})
+    regions = sorted({str(r["region"]) for r in good}) or ["us-east-1"]
+    dates = sorted(str(r["date"]) for r in records if r["date"])
+    lines = [
+        f"**What a spot reclaim costs, by arm.** Configuration {seal['configuration']} on the "
+        f"{seal['window']} hour of the Azure trace thinned to p {seal['p']}, the two-minute "
+        f"notice {seal['notice_at_s']:,.0f} s into the replay; {', '.join(machines)} in "
+        f"{', '.join(regions)}, {dates[0]} to {dates[-1]}. Seconds and p95 are the median over "
+        f"the arm's reclaims with a 95% bootstrap interval (none for one run); failed is the share of requests "
+        f"sent in the {seal['compare_s']:.0f} s after (or before) the notice that timed out or "
+        f"erred, with a Wilson interval that treats requests as independent and so is too "
+        f"narrow. inf: never, within the run (for p95, more than 5% of the requests failed). "
+        f"Retries are off, so none was retried. Runs that were not reclaims and unplanned "
+        f"reclaims are counted, never dropped. Generated by `ballast report` from "
+        f"results/reclaim.jsonl.",
+        "",
+        "| Arm | Reclaims | Not reclaims | Ready replicas, before to lowest | "
+        "Back to full capacity, s | Failed after the notice | Failed before | "
+        "p95 before, s | p95 after, s | Unplanned reclaims |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for arm, label in RECLAIM_ARMS.items():
+        mine = [r for r in good if r["arm"] == arm]
+        nots = sum(1 for r in records if r["arm"] == arm and not r["reclaim"])
+        unplanned = sum(len(r["unplanned"]) for r in records if r["arm"] == arm)
+        if mine:
+            cells = [
+                "; ".join(f"{r['capacity_before']} to {r['lowest_capacity']}" for r in mine),
+                _seconds([r["seconds_to_full"] for r in mine]),
+                _share(sum(r["failed_after"] for r in mine), sum(r["sent_after"] for r in mine)),
+                _share(sum(r["failed_before"] for r in mine), sum(r["sent_before"] for r in mine)),
+                _seconds([r["p95_before_s"] for r in mine]),
+                _seconds([r["p95_after_s"] for r in mine]),
+            ]
+        else:
+            cells = [""] * 6
+        lines.append(
+            f"| {label} | {len(mine)} | {nots} | " + " | ".join(cells) + f" | {unplanned} |"
+        )
     return "\n".join(lines)
 
 

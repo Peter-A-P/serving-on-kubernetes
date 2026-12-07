@@ -1,7 +1,8 @@
 # The spot reclaim
 
 What a cheap spot node costs when AWS takes it away, and whether an interruption handler or a
-warm spare is worth having (PLAN.md 2.9). Nothing here is a result yet.
+warm spare is worth having (PLAN.md 2.9). The table is in the README; the runs behind it are
+listed at the end of this page.
 
 ## The four arms
 
@@ -76,3 +77,34 @@ runs in two locks, its first two arms and then its last two, in the sealed order
   failure counted as never finishing, against the 900 s before it.
 - **Unplanned reclaims**: any other GPU instance that ended in a spot termination. Kept and
   reported, never filtered out.
+
+## From bundles to the table
+
+Each arm's bundle (`reclaim-<run>-<arm>`, an artifact of the reclaim workflow) holds the
+cluster's events and Karpenter's log, with the account's names in them, so it is not
+committed. `ballast reclaim extract <dir>` reduces every bundle under `<dir>` to one line of
+`results/reclaim.jsonl`, recomputing the recovery from the raw records so that every run is
+read by the same code, and `ballast report` makes the README's table from that file. A run
+that was not a reclaim is a line too, with its reasons, and is counted in the table. A p95
+that no request reached (more than 5% failed) is stored as null and shown as inf.
+
+## The runs so far
+
+| Run | Session | Arm | Reclaim | What happened |
+|---|---|---|---|---|
+| 47472150676 | 1 | spare | no | the scaled replica was on demand; no spot node to take |
+| 47472150676 | 1 | handler | no | the same, and the replay stopped on a dropped connection (since fixed) |
+| 47528920372 | 1 | spare | no | FIS refused: its service-linked role did not exist (since created) |
+| 47528920372 | 1 | handler | no | the same |
+| 47593661579 | 1 | spare | yes | |
+| 47593661579 | 1 | handler | yes | |
+| 47643066317 | 1 | none | yes | AWS reclaimed the replacement spot node too (unplanned, kept) |
+| 47643066317 | 1 | both | yes | |
+| 47668183401 | 2 | handler | yes | |
+| 47668183401 | 2 | spare | no | never started: no on-demand g6.xlarge in us-east-1 for the spare in 25 minutes |
+
+The last run's close failed too: the spare's node claim, never launched, held its node class
+past Karpenter's uninstall, and the instance profile Karpenter made for that class kept the
+node role, so `terraform destroy` could not delete the role. The deadline run reaped the
+cluster at the lock's expiry; `ballast teardown sweep` now removes such a profile
+(docs/deploy.md).

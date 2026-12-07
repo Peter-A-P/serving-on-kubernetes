@@ -24,9 +24,12 @@ From them:
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -41,6 +44,8 @@ class Recovery:
     capacity_before: int | None
     seconds_to_full: float | None
     lowest_capacity: int | None
+    sent_before: int
+    failed_before: int
     sent_after: int
     failed_after: int
     failed_total: int
@@ -104,6 +109,8 @@ def recovery(
             capacity_before=None,
             seconds_to_full=None,
             lowest_capacity=None,
+            sent_before=0,
+            failed_before=0,
             sent_after=0,
             failed_after=0,
             failed_total=failed_total,
@@ -122,12 +129,32 @@ def recovery(
         capacity_before=full,
         seconds_to_full=to_full,
         lowest_capacity=lowest,
+        sent_before=len(before),
+        failed_before=sum(1 for r in before if not r.get("ok")),
         sent_after=len(after),
         failed_after=sum(1 for r in after if not r.get("ok")),
         failed_total=failed_total,
         p95_before_s=_p95([_latency(r) for r in before]),
         p95_after_s=_p95([_latency(r) for r in after]),
         unplanned=unplanned,
+    )
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x]
+
+
+def load(run: Path, *, span_s: float) -> Recovery:
+    """The recovery of the run whose bundle is in `run` (`.github/workflows/reclaim.yml`)."""
+    result = json.loads((run / "replay" / "result.json").read_text(encoding="utf-8"))
+    instances = run / "instances.json"
+    return recovery(
+        _jsonl(run / "replay" / "records.jsonl"),
+        started_unix=dt.datetime.fromisoformat(result["started_at_utc"]).timestamp(),
+        kill=json.loads((run / "kill.json").read_text(encoding="utf-8")),
+        samples=_jsonl(run / "capacity.jsonl"),
+        instances=json.loads(instances.read_text(encoding="utf-8")) if instances.exists() else {},
+        span_s=span_s,
     )
 
 

@@ -74,3 +74,94 @@ def test_the_readme_is_what_the_report_makes() -> None:
     readme = (root / "README.md").read_text(encoding="utf-8")
     records = report.read_records(root / "results" / "coldstart.jsonl")
     assert report.fill(readme, "coldstart", report.coldstart_table(records)) == readme
+
+
+# --- reclaims ---------------------------------------------------------------------------
+
+SEAL = {
+    "configuration": "C",
+    "window": "ramp",
+    "p": 0.03,
+    "notice_at_s": 1200.0,
+    "compare_s": 900.0,
+}
+
+
+def _reclaim_run(root: Path, name: str, *, notice: bool, ok_after: bool = True) -> Path:
+    run = root / name
+    (run / "replay").mkdir(parents=True)
+    arm = name.split("-")[2]
+    (run / "arm.json").write_text(json.dumps({"arm": arm, "session": "1", "run": name}))
+    claim = {"metadata": {"labels": {"node.kubernetes.io/instance-type": "g6.xlarge"}}}
+    (run / "nodeclaims.json").write_text(json.dumps({"items": [claim]}))
+    (run / "replay" / "result.json").write_text(
+        json.dumps({"started_at_utc": "2026-12-06T01:00:00+00:00"})
+    )
+    t0 = 1_796_518_800.0  # 2026-12-06T01:00:00Z
+    recs = [{"sent_s": 1000.0 + i, "done_s": 1005.0 + i, "ok": True} for i in range(100)]
+    recs += [{"sent_s": 1300.0 + i, "done_s": 1305.0 + i, "ok": ok_after} for i in range(100)]
+    (run / "replay" / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    samples = [{"t": t0 + 1100, "scaled_ready": 1, "spare_ready": 0}]
+    samples += [{"t": t0 + 1300, "scaled_ready": 0, "spare_ready": 0}]
+    samples += [{"t": t0 + 1900, "scaled_ready": 1, "spare_ready": 0}]
+    (run / "capacity.jsonl").write_text("".join(json.dumps(s) + "\n" for s in samples))
+    kill: dict[str, Any] = {"instance_id": "i-1", "zone": "us-east-1b"}
+    if notice:
+        kill["notice_unix"] = t0 + 1200
+    else:
+        kill = {"skipped": "no ready spot node holding a scaled replica at the sealed moment"}
+    (run / "kill.json").write_text(json.dumps(kill))
+    ends = {"i-1": "Client.UserInitiatedShutdown", "i-7": "Server.SpotInstanceTermination"}
+    (run / "instances.json").write_text(json.dumps(ends))
+    return run
+
+
+def test_a_reclaim_run_becomes_a_record_and_a_failed_p95_is_null(tmp_path: Path) -> None:
+    run = _reclaim_run(tmp_path, "reclaim-11-handler", notice=True, ok_after=False)
+    r = report.reclaim_record(run, span_s=900)
+    assert (r["run"], r["arm"], r["reclaim"], r["region"]) == ("11", "handler", True, "us-east-1")
+    assert (r["sent_after"], r["failed_after"], r["sent_before"]) == (100, 100, 100)
+    assert r["seconds_to_full"] == 700 and r["p95_after_s"] is None
+    assert r["unplanned"] == ["i-7"]
+    json.dumps(r, allow_nan=False)  # the record is strict JSON
+
+
+def test_a_run_that_was_not_a_reclaim_is_a_record_with_its_reason(tmp_path: Path) -> None:
+    run = _reclaim_run(tmp_path, "reclaim-12-spare", notice=False)
+    r = report.reclaim_record(run, span_s=900)
+    assert r["reclaim"] is False
+    assert r["reasons"] == [
+        "no notice: no ready spot node holding a scaled replica at the sealed moment"
+    ]
+    assert r["unplanned"] == ["i-7"]
+
+
+def test_the_reclaim_table_counts_every_run_and_shows_never_as_inf(tmp_path: Path) -> None:
+    records = [
+        report.reclaim_record(_reclaim_run(tmp_path, n, notice=k, ok_after=o), span_s=900)
+        for n, k, o in [
+            ("reclaim-1-handler", True, False),
+            ("reclaim-2-handler", True, False),
+            ("reclaim-3-handler", False, True),
+            ("reclaim-4-spare", True, True),
+        ]
+    ]
+    table = report.reclaim_table(records, SEAL)
+    row = next(x for x in table.splitlines() if x.startswith("| Handler only"))
+    cells = [c.strip() for c in row.strip("|").split("|")]
+    assert cells[1:3] == ["2", "1"]
+    assert cells[5].startswith("200 of 200, 100%")
+    assert cells[8] == "inf [inf, inf]"
+    assert cells[9] == "3"  # an unplanned reclaim in every run of the arm, kept
+    spare = next(x for x in table.splitlines() if x.startswith("| Spare only"))
+    assert "(one run)" in spare
+    assert "| Neither | 0 | 0 |" in table
+
+
+def test_the_readme_reclaim_table_is_what_the_report_makes() -> None:
+    from ballast.reclaim import schedule
+
+    root = Path(__file__).resolve().parents[1]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    records = report.read_records(root / "results" / "reclaim.jsonl")
+    assert report.fill(readme, "reclaim", report.reclaim_table(records, schedule.read())) == readme

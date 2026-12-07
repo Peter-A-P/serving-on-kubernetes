@@ -558,6 +558,13 @@ def report_cmd(
     if cold.is_file():
         text = report.fill(text, "coldstart", report.coldstart_table(report.read_records(cold)))
         typer.echo(f"coldstart: {cold}")
+    reclaims = results / "reclaim.jsonl"
+    if reclaims.is_file():
+        from ballast.reclaim import schedule
+
+        body = report.reclaim_table(report.read_records(reclaims), schedule.read())
+        text = report.fill(text, "reclaim", body)
+        typer.echo(f"reclaim: {reclaims}")
     readme.write_text(text, encoding="utf-8")
 
 
@@ -711,35 +718,28 @@ def reclaim_instances_cmd(
     typer.echo(json.dumps(ends))
 
 
+@reclaim_app.command("extract")
+def reclaim_extract_cmd(
+    runs: list[Path] = typer.Argument(..., help="Directories holding reclaim-<run>-<arm> bundles"),
+    out: Path = typer.Option(Path("results/reclaim.jsonl"), help="The committed records"),
+) -> None:
+    """Reduce reclaim bundles to the records the README's table is made from (ballast/report.py)."""
+    from ballast import report
+    from ballast.reclaim import schedule
+
+    dirs = [p for d in runs for p in sorted(d.glob("reclaim-[0-9]*-*")) if p.is_dir()]
+    records = report.reclaim_extract(dirs, span_s=float(schedule.read()["compare_s"]))
+    report.write_records(out, records)
+    n = sum(1 for r in records if r["reclaim"])
+    typer.echo(f"{len(records)} runs, {n} reclaims -> {out}")
+
+
 @reclaim_app.command("summary")
 def reclaim_summary_cmd(run: Path = typer.Argument(..., help="A reclaim run's directory")) -> None:
     """The run's recovery (ballast/reclaim/recovery.py), printed and written to recovery.json."""
     from ballast.reclaim import recovery, schedule
 
-    records = [
-        json.loads(x)
-        for x in (run / "replay" / "records.jsonl").read_text(encoding="utf-8").splitlines()
-        if x
-    ]
-    result = json.loads((run / "replay" / "result.json").read_text(encoding="utf-8"))
-    started = dt.datetime.fromisoformat(result["started_at_utc"]).timestamp()
-    samples = [
-        json.loads(x)
-        for x in (run / "capacity.jsonl").read_text(encoding="utf-8").splitlines()
-        if x
-    ]
-    instances_path = run / "instances.json"
-    instances = (
-        json.loads(instances_path.read_text(encoding="utf-8")) if instances_path.exists() else {}
-    )
-    rec = recovery.recovery(
-        records,
-        started_unix=started,
-        kill=json.loads((run / "kill.json").read_text(encoding="utf-8")),
-        samples=samples,
-        instances=instances,
-        span_s=float(schedule.read()["compare_s"]),
-    )
+    rec = recovery.load(run, span_s=float(schedule.read()["compare_s"]))
     text = json.dumps(asdict(rec), indent=2)
     (run / "recovery.json").write_text(text + "\n", encoding="utf-8")
     typer.echo(text)
