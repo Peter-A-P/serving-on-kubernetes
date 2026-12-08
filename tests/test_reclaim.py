@@ -64,6 +64,19 @@ def test_a_session_outside_the_schedule_is_refused(tmp_path: Path) -> None:
         schedule.session_arms(1, path, part=3)
 
 
+def test_arms_run_again_keep_the_sealed_order_and_unknown_arms_are_refused(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "reclaim.json"
+    _seal(path)
+    order = schedule.session_arms(2, path)
+    again = schedule.rerun_arms(2, list(reversed(order[1:])), path)
+    assert again == order[1:]
+    for bad in (["spot"], [order[0], order[0]], []):
+        with pytest.raises(schedule.ScheduleBroken):
+            schedule.rerun_arms(2, bad, path)
+
+
 def test_the_reclaim_seal_is_a_plan_amendment_file() -> None:
     assert "seal/reclaim.json" in scaler.AMENDMENT_FILES
 

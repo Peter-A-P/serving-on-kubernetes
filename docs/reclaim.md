@@ -44,7 +44,9 @@ order the arms run in each of the two sessions, drawn from seed 20261204:
 ## One run (`.github/workflows/reclaim.yml`)
 
 Four arms and their settling do not fit in one six-hour session lock, so each reclaim session
-runs in two locks, its first two arms and then its last two, in the sealed order.
+runs in two locks, its first two arms and then its last two, in the sealed order. Arms whose
+runs did not count are run again with the workflow's `rerun` input (`spare,both,none`, say),
+still in the session's sealed order (PLAN.md 2.9, amended 2026-12-08).
 
 
 1. Preflight, in a minute: FIS's service-linked role and the session's `ballast-fis` role

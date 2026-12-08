@@ -14,6 +14,9 @@ on:
       part:
         description: "1: the session's first two arms, 2: its last two (one session lock each)"
         required: true
+      rerun:
+        description: "Arms of this session to run again, comma separated (PLAN.md 2.9); overrides part"
+        default: ""
 
 concurrency:
   group: replay
@@ -41,7 +44,11 @@ jobs:
           python-version: "3.13"
       - run: uv sync --frozen --no-dev
       - id: arms
-        run: echo "arms=$(uv run ballast reclaim arms --session "${{ inputs.session }}" --part "${{ inputs.part }}")" >> "$GITHUB_OUTPUT"
+        env:
+          SESSION: ${{ inputs.session }}
+          PART: ${{ inputs.part }}
+          RERUN: ${{ inputs.rerun }}
+        run: echo "arms=$(uv run ballast reclaim arms --session "$SESSION" --part "$PART" --rerun "$RERUN")" >> "$GITHUB_OUTPUT"
 
   arm:
     needs: arms

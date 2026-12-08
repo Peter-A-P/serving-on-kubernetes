@@ -12,7 +12,7 @@ import datetime as dt
 import hashlib
 import json
 import random
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +87,17 @@ def read(path: Path = SEALED) -> dict[str, Any]:
     if _digest(payload) != data.get("digest"):
         raise ScheduleBroken(f"{path} does not match its digest; it was edited")
     return data
+
+
+def rerun_arms(session: int, arms: Sequence[str], path: Path = SEALED) -> list[str]:
+    """Arms of session `session` to run again (PLAN.md 2.9: a run that does not count is run
+    again), in the session's sealed order whatever order they are given in. An arm the session
+    does not have, or one named twice, is refused."""
+    order = session_arms(session, path)
+    unknown = [a for a in arms if a not in order]
+    if unknown or len(set(arms)) != len(arms) or not arms:
+        raise ScheduleBroken(f"session {session} has arms {order}; cannot run again {list(arms)}")
+    return [a for a in order if a in arms]
 
 
 def session_arms(session: int, path: Path = SEALED, *, part: int = 0) -> list[str]:
