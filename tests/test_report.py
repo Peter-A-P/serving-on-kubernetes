@@ -165,3 +165,19 @@ def test_the_readme_reclaim_table_is_what_the_report_makes() -> None:
     readme = (root / "README.md").read_text(encoding="utf-8")
     records = report.read_records(root / "results" / "reclaim.jsonl")
     assert report.fill(readme, "reclaim", report.reclaim_table(records, schedule.read())) == readme
+
+
+def test_a_spare_in_an_arm_without_one_spoils_the_run_and_it_is_not_counted(
+    tmp_path: Path,
+) -> None:
+    # 2026-12-08: a failed both arm left its spare, which came up during the none arm after it.
+    run = _reclaim_run(tmp_path, "reclaim-13-none", notice=True)
+    cap = run / "capacity.jsonl"
+    lines = cap.read_text().splitlines()
+    late = json.loads(lines[-1]) | {"spare_ready": 1}
+    cap.write_text("\n".join([*lines, json.dumps(late)]) + "\n")
+    r = report.reclaim_record(run, span_s=900)
+    assert r["reclaim"] is True
+    assert r["reasons"] == ["a spare replica was ready although the arm has none"]
+    row = next(x for x in report.reclaim_table([r], SEAL).splitlines() if "| Neither" in x)
+    assert row.startswith("| Neither | 0 | 1 |")

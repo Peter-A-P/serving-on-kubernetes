@@ -51,9 +51,10 @@ runs in two locks, its first two arms and then its last two, in the sealed order
    exist, the serve-gpu pool exists, can launch spot and has a ready node class, and for an
    arm with the spare, the on-demand G quota has room for it. Without the first, run
    47528920372 replayed two full hours before FIS refused the notice. Then set the arm:
-   Karpenter with or without its interruption queue, the spare on or off.
+   Karpenter with or without its interruption queue, the spare on or off. An arm without the
+   spare deletes its deployment outright: Helm leaves one behind when the arm before failed.
 2. Wait for the cluster to settle: one scaled replica ready, on a spot node, the spare ready
-   if the arm has one, nothing scaling. A scaled replica that started on demand (spot was
+   if the arm has one and no spare pod at all if it has none, nothing scaling. A scaled replica that started on demand (spot was
    full) is moved once by deleting its node claim; if Karpenter puts it on demand again, the
    run goes ahead and step 4 records it as not a reclaim. Without this the first two runs
    found nothing to reclaim (PLAN.md 2.9, second amendment).
@@ -85,7 +86,8 @@ cluster's events and Karpenter's log, with the account's names in them, so it is
 committed. `ballast reclaim extract <dir>` reduces every bundle under `<dir>` to one line of
 `results/reclaim.jsonl`, recomputing the recovery from the raw records so that every run is
 read by the same code, and `ballast report` makes the README's table from that file. A run
-that was not a reclaim is a line too, with its reasons, and is counted in the table. A p95
+that was not a reclaim is a line too, with its reasons, and is counted in the table, as is a
+reclaim that was not the arm it claims to be (a spare ready in an arm without one). A p95
 that no request reached (more than 5% failed) is stored as null and shown as inf.
 
 ## The runs so far
@@ -102,6 +104,8 @@ that no request reached (more than 5% failed) is stored as null and shown as inf
 | 47643066317 | 1 | both | yes | |
 | 47668183401 | 2 | handler | yes | |
 | 47668183401 | 2 | spare | no | never started: no on-demand g6.xlarge in us-east-1 for the spare in 25 minutes |
+| 47962524230 | 2 | both | no | never started: no on-demand g6.xlarge for the spare in 25 minutes, again |
+| 47962524230 | 2 | none | yes, not counted | the failed both arm's spare outlived it (Helm diffs against the last release that succeeded), got a node 6 minutes before the notice and was ready 302 s after it, so the arm ran with a spare |
 
 The last run's close failed too: the spare's node claim, never launched, held its node class
 past Karpenter's uninstall, and the instance profile Karpenter made for that class kept the

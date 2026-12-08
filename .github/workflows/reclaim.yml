@@ -132,11 +132,18 @@ jobs:
           helm upgrade ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
             --set server.image="$image" --set replay.image="$cpu" --set spare.enabled="$spare" \
             --wait --timeout 25m
+          # A release whose upgrade failed is not the one Helm diffs against next, so the
+          # spare a failed arm created outlives `spare.enabled=false` (2026-12-08: the both arm
+          # failed for want of on-demand capacity; its spare came up 302 s after the notice
+          # of the none arm that followed). An arm without a spare deletes it outright.
+          if [ "$spare" = false ]; then
+            kubectl -n ballast delete deploy ballast-server-spare --ignore-not-found --wait
+          fi
       - name: Settle
         timeout-minutes: 40
         run: |
           # One scaled replica ready and wanted, on a spot node, the spare ready if the arm has
-          # one, and no GPU node left over from the last run. A scaled replica that landed on
+          # one (no spare pod at all if it has none), and no GPU node left over from the last run. A scaled replica that landed on
           # demand (spot was full when it started) is moved once: its node claim is deleted and
           # Karpenter, spot first, places it again. If it lands on demand again, spot is full
           # and the run goes ahead; kill.json then records it as not a reclaim.
@@ -153,7 +160,7 @@ jobs:
             [ -n "$node" ] && kind=$(kubectl get node "$node" -o jsonpath='{.metadata.labels.karpenter\.sh/capacity-type}' 2>/dev/null || true)
             echo "$(date -u +%T) desired ${desired} ready ${ready:-0} spare ${spare_ready:-0} gpu nodes ${nodes} scaled on ${kind:-?}"
             if [ "$desired" = 1 ] && [ "${ready:-0}" = 1 ] && [ "$nodes" = "$want_nodes" ] \
-               && { [ "$SPARE" != true ] || [ "${spare_ready:-0}" = 1 ]; }; then
+               && { [ "$SPARE" != true ] || [ "${spare_ready:-0}" = 1 ]; }                && { [ "$SPARE" = true ] || [ "$(kubectl -n ballast get pods -l ballast.dev/role=spare --no-headers 2>/dev/null | wc -l)" = 0 ]; }; then
               if [ "$kind" = spot ] || [ -n "$moved" ]; then
                 break
               fi

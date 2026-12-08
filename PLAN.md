@@ -300,6 +300,17 @@ reclaim kill` writes `kill.json` with the failure when the notice cannot be sent
 fails. These two runs are also kept and reported as not reclaims, and part 1 is run a third
 time.
 
+Amended 2026-12-08, after session 2's two parts (nothing in the seal changes): three of its
+four arms did not give a run that counts. The spare arm (run 47668183401) and the both arm
+(run 47962524230) never started: EC2 had no on-demand g6.xlarge in us-east-1 for the spare
+in the 25 minutes the arm waits, so no traffic was sent. The none arm after the failed both
+arm was a reclaim but ran with a spare: Helm diffs an upgrade against the last release that
+succeeded, so the spare the failed arm created survived `spare.enabled=false`, found a node
+before the notice and was ready 302 s after it. An arm without the spare now deletes its
+deployment and will not settle while a spare pod exists. All three are kept as records and
+listed, not counted. Session 2's spare, both and none arms are run again, in that sealed
+order, in later locks; the reclaim table carries whatever has been run.
+
 ### 2.10 The tree scorers, briefly and on purpose
 
 09's scorer decides in 0.56 ms at p99 on CPU, and 17's in single-digit milliseconds with its
