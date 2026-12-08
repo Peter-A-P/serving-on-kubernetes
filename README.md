@@ -63,10 +63,10 @@ parallel first brought that to 26 s (docs/coldstart.md).
 
 | Arm | Reclaims | Not counted | Ready replicas, before to lowest | Back to full capacity, s | Failed after the notice | Failed before | p95 before, s | p95 after, s | Unplanned reclaims |
 |---|---|---|---|---|---|---|---|---|---|
-| Neither | 1 | 1 | 1 to 0 | 1522 (one run) | 463 of 523, 89% [86, 91] | 0 of 479, 0.0% [0.0, 0.8] | 6.1 (one run) | inf (one run) | 1 |
+| Neither | 2 | 1 | 1 to 0; 1 to 0 | inf [1522, inf] | 927 of 1046, 89% [87, 90] | 0 of 958, 0.0% [0.0, 0.4] | 6.1 [6.1, 6.1] | inf [inf, inf] | 1 |
 | Handler only | 2 | 2 | 1 to 0; 1 to 0 | 684 [682, 687] | 734 of 1046, 70% [67, 73] | 4 of 958, 0.4% [0.2, 1.1] | 6.0 [5.8, 6.2] | inf [inf, inf] | 0 |
-| Spare only | 1 | 3 | 2 to 1 | 812 (one run) | 1 of 523, 0.2% [0.0, 1.1] | 0 of 479, 0.0% [0.0, 0.8] | 5.6 (one run) | 5.8 (one run) | 0 |
-| Handler and spare | 1 | 1 | 2 to 1 | 729 (one run) | 1 of 523, 0.2% [0.0, 1.1] | 2 of 479, 0.4% [0.1, 1.5] | 5.6 (one run) | 5.7 (one run) | 0 |
+| Spare only | 1 | 4 | 2 to 1 | 812 (one run) | 1 of 523, 0.2% [0.0, 1.1] | 0 of 479, 0.0% [0.0, 0.8] | 5.6 (one run) | 5.8 (one run) | 0 |
+| Handler and spare | 1 | 2 | 2 to 1 | 729 (one run) | 1 of 523, 0.2% [0.0, 1.1] | 2 of 479, 0.4% [0.1, 1.5] | 5.6 (one run) | 5.7 (one run) | 0 |
 <!-- /report:reclaim -->
 
 **When one machine beats the cluster** (the break-even

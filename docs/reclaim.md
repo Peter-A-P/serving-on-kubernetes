@@ -108,9 +108,17 @@ that no request reached (more than 5% failed) is stored as null and shown as inf
 | 47668183401 | 2 | spare | no | never started: no on-demand g6.xlarge in us-east-1 for the spare in 25 minutes |
 | 47962524230 | 2 | both | no | never started: no on-demand g6.xlarge for the spare in 25 minutes, again |
 | 47962524230 | 2 | none | yes, not counted | the failed both arm's spare outlived it (Helm diffs against the last release that succeeded), got a node 6 minutes before the notice and was ready 302 s after it, so the arm ran with a spare |
+| 47988853563 | 2 | spare | no | run again; never started: no on-demand g6.xlarge for the spare in 25 minutes, a third time |
+| 47988853563 | 2 | both | no | run again; never started, the same |
+| 47988853563 | 2 | none | yes | run again, with no spare. EC2 had neither spot nor on-demand g6.xlarge for the replacement until 50 minutes after the notice, so capacity never came back within the run |
 
 The last run's close failed too: the spare's node claim, never launched, held its node class
 past Karpenter's uninstall, and the instance profile Karpenter made for that class kept the
 node role, so `terraform destroy` could not delete the role. The deadline run reaped the
 cluster at the lock's expiry; `ballast teardown sweep` now removes such a profile
 (docs/deploy.md).
+
+The three arms were run again in one lock on 2026-12-08 (`rerun=spare,both,none`); the close
+was clean. The none arm counts: a reclaim when the region is short of the machine is part of
+what the arm costs. Session 2's spare and both arms still have no counted run, for want of an
+on-demand g6.xlarge in us-east-1 on three tries across two days.
