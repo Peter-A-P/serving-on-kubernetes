@@ -311,6 +311,18 @@ deployment and will not settle while a spare pod exists. All three are kept as r
 listed, not counted. Session 2's spare, both and none arms are run again, in that sealed
 order, in later locks; the reclaim table carries whatever has been run.
 
+Amended 2026-12-08, after those three were run again in one lock (run 47988853563; nothing in
+the seal changes): the none arm counted, and the spare and both arms never started for want
+of an on-demand g6.xlarge, a third time on two days. **The spare may now run on a g6.2xlarge**:
+the serve-gpu pool offers it beside the g6.xlarge, the spare asks only for on demand, and
+Karpenter takes the cheaper g6.xlarge when EC2 has one. The g6.2xlarge has the same single
+L4 and twice the host's CPU and memory, and the spare's work is to answer requests while the
+scaled replicas recover, which the GPU decides; the caption names the machine whenever a run
+used it. Every scaled replica, in every configuration, asks for the g6.xlarge by name, so
+nothing measured elsewhere moves. The pool's CPU limit rises from 12 to 20 to hold three
+g6.xlarge and a g6.2xlarge; with no spare, three replicas still reach only 12. Session 2's
+spare and both arms are run again.
+
 ### 2.10 The tree scorers, briefly and on purpose
 
 09's scorer decides in 0.56 ms at p99 on CPU, and 17's in single-digit milliseconds with its

@@ -48,7 +48,9 @@ spec:
       {{- end }}
       {{- $nodes := $s.nodeSelector }}
       {{- if $d.spare }}
-      {{- $nodes = merge (dict "karpenter.sh/capacity-type" "on-demand") $s.nodeSelector }}
+      {{- /* The spare takes either machine the pool offers: on demand, g6.xlarge when EC2 has
+           one, else g6.2xlarge, the same L4 (PLAN.md 2.9, amended 2026-12-08). */}}
+      {{- $nodes = merge (dict "karpenter.sh/capacity-type" "on-demand") (omit $s.nodeSelector "node.kubernetes.io/instance-type") }}
       {{- end }}
       {{- with $nodes }}
       nodeSelector: {{- toYaml . | nindent 8 }}

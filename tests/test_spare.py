@@ -42,6 +42,12 @@ def test_the_spare_is_one_on_demand_replica_the_service_reaches() -> None:
     nodes = spare["spec"]["template"]["spec"]["nodeSelector"]
     assert nodes == {"ballast.dev/pool": "serve-gpu", "karpenter.sh/capacity-type": "on-demand"}
     assert "karpenter.sh/capacity-type" not in scaled["spec"]["template"]["spec"]["nodeSelector"]
+    # The measured replicas stay on the g6.xlarge; only the spare may take the g6.2xlarge the
+    # pool also offers (PLAN.md 2.9, amended 2026-12-08).
+    assert (
+        scaled["spec"]["template"]["spec"]["nodeSelector"]["node.kubernetes.io/instance-type"]
+        == "g6.xlarge"
+    )
     pods = {
         d["metadata"]["name"]: d["spec"]["template"]["metadata"]["labels"] for d in (scaled, spare)
     }

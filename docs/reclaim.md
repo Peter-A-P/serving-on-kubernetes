@@ -122,3 +122,8 @@ The three arms were run again in one lock on 2026-12-08 (`rerun=spare,both,none`
 was clean. The none arm counts: a reclaim when the region is short of the machine is part of
 what the arm costs. Session 2's spare and both arms still have no counted run, for want of an
 on-demand g6.xlarge in us-east-1 on three tries across two days.
+
+From 2026-12-08 the spare may run on a g6.2xlarge, the same L4 with twice the host, when EC2 has
+no on-demand g6.xlarge (PLAN.md 2.9, amended that day). The scaled replicas always ask for the
+g6.xlarge by name. A run that used the larger machine shows it in `instance_types` in
+results/reclaim.jsonl, and the table's caption names it.

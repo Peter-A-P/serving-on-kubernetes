@@ -119,7 +119,8 @@ jobs:
           [ "$ready" = True ] || fail "node class $class is not ready"
           # The sealed rule picks a spot node: no spot capacity type in the pool, no reclaim.
           kubectl get nodepool serve-gpu -o json             | jq -e '[.spec.template.spec.requirements[] | select(.key == "karpenter.sh/capacity-type") | .values[]] | index("spot")' >/dev/null             || fail "serve-gpu cannot launch spot"
-          # The spare needs one on-demand G instance (4 vCPU) beside whatever else runs.
+          # The spare needs one on-demand G instance (4 vCPU, or 8 when it falls back to a
+          # g6.2xlarge) beside whatever else runs.
           if [ "$spare" = true ]; then
             q=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA               --query 'Quota.Value' --output text 2>/dev/null || echo 0)
             [ "${q%.*}" -ge 4 ] || fail "on-demand G quota is ${q} vCPU; the spare needs 4"

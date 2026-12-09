@@ -270,10 +270,15 @@ def reclaim_table(records: Sequence[Mapping[str, Any]], seal: Mapping[str, Any])
     machines = sorted({t for r in records for t in r["instance_types"]})
     regions = sorted({str(r["region"]) for r in good}) or ["us-east-1"]
     dates = sorted(str(r["date"]) for r in records if r["date"])
+    spare_on = (
+        " (the spare on a g6.2xlarge, the same L4, when EC2 had no g6.xlarge on demand)"
+        if "g6.2xlarge" in machines
+        else ""
+    )
     lines = [
         f"**What a spot reclaim costs, by arm.** Configuration {seal['configuration']} on the "
         f"{seal['window']} hour of the Azure trace thinned to p {seal['p']}, the two-minute "
-        f"notice {seal['notice_at_s']:,.0f} s into the replay; {', '.join(machines)} in "
+        f"notice {seal['notice_at_s']:,.0f} s into the replay; {', '.join(machines)}{spare_on} in "
         f"{', '.join(regions)}, {dates[0]} to {dates[-1]}. Seconds and p95 are the median over "
         f"the arm's reclaims with a 95% bootstrap interval (none for one run); failed is the share of requests "
         f"sent in the {seal['compare_s']:.0f} s after (or before) the notice that timed out or "

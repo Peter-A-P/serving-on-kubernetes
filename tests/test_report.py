@@ -181,3 +181,12 @@ def test_a_spare_in_an_arm_without_one_spoils_the_run_and_it_is_not_counted(
     assert r["reasons"] == ["a spare replica was ready although the arm has none"]
     row = next(x for x in report.reclaim_table([r], SEAL).splitlines() if "| Neither" in x)
     assert row.startswith("| Neither | 0 | 1 |")
+
+
+def test_a_spare_on_the_larger_machine_is_named_in_the_caption(tmp_path: Path) -> None:
+    # PLAN.md 2.9, amended 2026-12-08: the spare may take a g6.2xlarge; the caption says so.
+    r = report.reclaim_record(_reclaim_run(tmp_path, "reclaim-14-spare", notice=True), span_s=900)
+    plain = report.reclaim_table([r], SEAL)
+    assert "g6.2xlarge" not in plain
+    wider = report.reclaim_table([r | {"instance_types": ["g6.2xlarge", "g6.xlarge"]}], SEAL)
+    assert "g6.2xlarge, g6.xlarge (the spare on a g6.2xlarge, the same L4," in wider

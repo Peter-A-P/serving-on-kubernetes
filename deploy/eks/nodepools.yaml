@@ -2,9 +2,12 @@
 # the session Terraform's outputs.
 #
 # - serve-gpu: g6.xlarge (one L4), spot first with on-demand as the fallback (PLAN.md 2.6,
-#   configuration C). Tainted so only the server lands there. Capped at three nodes, which is
-#   the scaler's maxReplicas. The account's G and VT quota in us-east-1 is 8 vCPU spot and 8 on
-#   demand (2026-12-01), so at most two of the three are spot and the third falls back.
+#   configuration C). Tainted so only the server lands there. The account's G and VT quota in
+#   us-east-1 is 8 vCPU spot and 8 on demand (2026-12-01), so at most two g6.xlarge are spot
+#   and the rest fall back. The pool also offers g6.2xlarge (the same L4, 8 vCPU), for the
+#   reclaim runs' warm spare alone: EC2 had no on-demand g6.xlarge for it on three tries
+#   (PLAN.md 2.9, amended 2026-12-08). Every other replica asks for g6.xlarge by name, and
+#   Karpenter takes the cheaper g6.xlarge for the spare when it can.
 # - serve-cpu: small CPU nodes for the mock server, used while the GPU quota is zero. Same
 #   shape of scaling, nothing reported from it.
 #
@@ -56,7 +59,7 @@ spec:
       requirements:
         - key: node.kubernetes.io/instance-type
           operator: In
-          values: ["g6.xlarge"]
+          values: ["g6.xlarge", "g6.2xlarge"]
         - key: karpenter.sh/capacity-type
           operator: In
           values: ["spot", "on-demand"]
@@ -66,7 +69,9 @@ spec:
           effect: NoSchedule
       expireAfter: 720h
   limits:
-    cpu: "12"
+    # Three g6.xlarge (the scaler's maxReplicas) and a g6.2xlarge spare; with no spare, three
+    # replicas reach only 12, as before. The quota above is the tighter limit.
+    cpu: "20"
   disruption:
     # A node goes only when no server pod is left on it; consolidating a busy GPU node would
     # move a loaded model, which is a cold start the replay did not ask for.
