@@ -127,3 +127,7 @@ From 2026-12-08 the spare may run on a g6.2xlarge, the same L4 with twice the ho
 no on-demand g6.xlarge (PLAN.md 2.9, amended that day). The scaled replicas always ask for the
 g6.xlarge by name. A run that used the larger machine shows it in `instance_types` in
 results/reclaim.jsonl, and the table's caption names it.
+
+The first lock after that change (session open run 48214262671, 2026-12-09) never reached an
+arm. For the hour the open waits, EC2 had no g6.xlarge in us-east-1a, 1b or 1c, spot or on
+demand, for the standing scaled replica. The open failed and its close was clean.
