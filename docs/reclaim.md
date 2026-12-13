@@ -111,6 +111,8 @@ that no request reached (more than 5% failed) is stored as null and shown as inf
 | 47988853563 | 2 | spare | no | run again; never started: no on-demand g6.xlarge for the spare in 25 minutes, a third time |
 | 47988853563 | 2 | both | no | run again; never started, the same |
 | 47988853563 | 2 | none | yes | run again, with no spare. EC2 had neither spot nor on-demand g6.xlarge for the replacement until 50 minutes after the notice, so capacity never came back within the run |
+| 49051638465 | 2 | spare | yes | run again; the spare found an on-demand g6.xlarge |
+| 49051638465 | 2 | both | yes | run again; the same |
 
 The last run's close failed too: the spare's node claim, never launched, held its node class
 past Karpenter's uninstall, and the instance profile Karpenter made for that class kept the
@@ -131,3 +133,7 @@ results/reclaim.jsonl, and the table's caption names it.
 The first lock after that change (session open run 48214262671, 2026-12-09) never reached an
 arm. For the hour the open waits, EC2 had no g6.xlarge in us-east-1a, 1b or 1c, spot or on
 demand, for the standing scaled replica. The open failed and its close was clean.
+
+The next lock (session open run 49048936574, 2026-12-13) ran both arms, and its close was clean.
+Both spares found an on-demand g6.xlarge, so the g6.2xlarge was not used and the caption does
+not name it. Every arm now has the two counted reclaims the plan asks for.
