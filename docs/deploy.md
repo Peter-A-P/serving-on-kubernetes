@@ -177,6 +177,14 @@ On EKS, inside an open session: Actions, `replay`, with the window, p and enviro
 refuses without a live lock, refuses `limit_s` on a measured run, and keeps the files as a
 workflow artifact as well as in S3.
 
+A measured replay of a configuration: `values` is `values-eks-a.yaml`, `-b`, `-c` or `-d`
+(PLAN.md 2.6), and `install` upgrades the chart to it first, so the four share one session.
+The replay then waits for the configuration's starting state: the fixed replicas ready (A,
+B), the scaler's floor of one ready (C), or no replica and no GPU node left (D, after KEDA's
+five-minute cooldown and Karpenter's minute). Through the whole job, `deploy/eks/ledger.sh`
+writes every node and server pod every 15 seconds to `nodes.jsonl`, kept beside the run's
+records; the cost of the window is read from it, not estimated.
+
 On k3d, for development:
 
 ```

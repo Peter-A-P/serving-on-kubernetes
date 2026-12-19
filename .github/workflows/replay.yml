@@ -1,6 +1,12 @@
 # One replay inside an open session's cluster: render the replay Job from the chart, run it
 # beside the server, wait for it, and keep its files (S3 under runs/, and as a workflow
 # artifact). Refuses to run without a live session lock.
+#
+# With `install`, the chart is first upgraded to `values` (configurations A to D share one
+# session) and the replay waits for the configuration's starting state: every fixed replica
+# ready (A, B), the scaler's floor of one ready (C), or no replica and no GPU node (D). The
+# node ledger (nodes.jsonl: every node and server pod, every 15 s, through the run) is what
+# the cost is computed from (PLAN.md 2.4).
 name: replay
 
 on:
@@ -24,8 +30,12 @@ on:
         description: "Development only: replay the first N seconds"
         default: ""
       values:
-        description: "Values file the session was opened with"
+        description: "Values file the session was opened with, or to install with `install`"
         default: values-eks-mock.yaml
+      install:
+        description: "Upgrade the chart to `values` first, and wait for its starting state"
+        type: boolean
+        default: false
 
 concurrency:
   group: replay
@@ -39,8 +49,9 @@ jobs:
   replay:
     runs-on: ubuntu-latest
     environment: aws
-    # A window is an hour, and time is never compressed (CLAUDE.md).
-    timeout-minutes: 120
+    # A window is an hour, and time is never compressed (CLAUDE.md); with `install`, up to 30
+    # minutes for the rollout and 30 more for D to reach zero.
+    timeout-minutes: 180
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
@@ -51,6 +62,7 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment }}
       LIMIT_S: ${{ inputs.limit_s }}
       VALUES: ${{ inputs.values }}
+      INSTALL: ${{ inputs.install }}
     steps:
       - if: inputs.environment == 'measured' && inputs.limit_s != ''
         run: |
@@ -65,7 +77,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-          role-duration-seconds: 7200
+          role-duration-seconds: 11400
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.3
@@ -75,13 +87,43 @@ jobs:
           version: v4.3.1
       - name: A live session, or stop
         run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
-      - name: Render and start the Job
-        id: job
+      - name: The cluster
         run: |
           terraform -chdir=deploy/terraform/session init -input=false \
             -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION"
           cluster=$(terraform -chdir=deploy/terraform/session output -raw cluster_name)
           aws eks update-kubeconfig --name "$cluster" --region "$AWS_REGION" >/dev/null
+      # From here to the end of the job (deploy/eks/ledger.sh): what the window's cost is read from.
+      - name: Start the node ledger
+        run: |
+          mkdir -p run
+          nohup bash deploy/eks/ledger.sh run/nodes.jsonl > /dev/null 2>&1 &
+      - name: Install the configuration
+        if: inputs.install
+        run: |
+          image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+          replay_image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
+          helm upgrade ballast deploy/helm/ballast --namespace ballast \
+            -f "deploy/helm/ballast/$VALUES" \
+            --set server.image="$image" --set replay.image="$replay_image" \
+            --wait --timeout 30m
+          # D starts from nothing: wait for KEDA's cooldown to take the replica away and for
+          # Karpenter to remove its node, so the window begins as D would sit in a quiet hour.
+          if [ "$(yq '.zero.enabled // false' "deploy/helm/ballast/$VALUES")" = true ]; then
+            for i in $(seq 1 120); do
+              replicas=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.replicas}')
+              gpu=$(kubectl get nodes -l ballast.dev/pool=serve-gpu -o name | wc -l)
+              [ "$replicas" = 0 ] && [ "$gpu" = 0 ] && break
+              sleep 15
+            done
+            [ "$replicas" = 0 ] && [ "$gpu" = 0 ] || { echo "D did not reach zero in 30 min" >&2; exit 1; }
+          fi
+          # A fixed replica count is ready, or the scaler's floor is (helm waited on both).
+          kubectl -n ballast get deploy,scaledobject
+          kubectl get nodes -L node.kubernetes.io/instance-type,karpenter.sh/capacity-type
+      - name: Render and start the Job
+        id: job
+        run: |
           image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
           replay_image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
           run="${CONFIGURATION,,}-${WINDOW}-${GITHUB_RUN_ID}"
@@ -97,6 +139,7 @@ jobs:
             "${extra[@]}" > job.yaml
           kubectl -n ballast apply -f job.yaml
           echo "name=replay-$run" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Wait for it
         env:
           JOB: ${{ steps.job.outputs.name }}
@@ -122,11 +165,15 @@ jobs:
         if: always()
         env:
           JOB: ${{ steps.job.outputs.name }}
+          RUN: ${{ steps.job.outputs.run }}
         run: |
           mkdir -p run
           aws s3 cp --recursive "s3://$BALLAST_RESULTS_BUCKET/runs/" run/ --exclude '*' \
             --include "*-${GITHUB_RUN_ID}/*" || true
           kubectl get events -A -o json > run/events.json || true
+          if [ -n "$RUN" ] && [ -s run/nodes.jsonl ]; then
+            aws s3 cp run/nodes.jsonl "s3://$BALLAST_RESULTS_BUCKET/runs/$RUN/nodes.jsonl" || true
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:

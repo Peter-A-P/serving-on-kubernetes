@@ -168,6 +168,19 @@ from requests D serves warm against the same requests under C. Checked on k3d ag
 mock: from zero replicas, 136 requests of the quiet window at p 0.5, none failed (development,
 not reported).
 
+Amended 2026-12-19, **A runs in the session's cluster, and is costed as one machine.** A is
+served by the same chart as the others, one replica pinned to one on-demand g6.xlarge with no
+scaler (`values-eks-a.yaml`), and the replay client reaches it from the system node as it
+reaches B, C and D. Its cost is that one machine's, with its disk and address: no control
+plane and no system nodes, since a machine left on needs neither. A separate EC2 machine
+with its own driver, runtime and copy of the image would serve the same vLLM container on
+the same card, and would be a second deployment path built and debugged for one row. What A's
+row then carries that a bare machine would not is the pod network's one hop, well under a
+millisecond against latencies of seconds; the README says so. C and D take their weights from
+the Hugging Face hub, the default the scaler was tuned against (a 17-minute cold start in
+docs/tuning.md), not the baked image that halved the cold start (2.8): the thresholds are
+frozen for that default, and a baked-image C is a further row only if the budget allows.
+
 C's scaling thresholds are set on the k3d mock in week 1 and then frozen before the first
 measured replay, so the scaler is not tuned on the windows it is scored on.
 Amended 2026-11-22: **tuned at the end of week 2, not week 1, and still frozen before the first
