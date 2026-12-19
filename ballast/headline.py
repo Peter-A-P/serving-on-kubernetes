@@ -61,7 +61,11 @@ def extract(run: Path, prices: cost.Prices, items: Sequence[SplitItem]) -> dict[
         raise ValueError(f"{run.name}: {len(records)} records for {header['requests']} requests")
     outcomes = grade.grade(records, items)
     start = dt.datetime.fromisoformat(result["started_at_utc"])
-    nodes = cost.spans(cost.read_ledger(run / "nodes.jsonl"))
+    # Beside the records in S3; one level up in the workflow's artifact.
+    ledger = run / "nodes.jsonl"
+    if not ledger.is_file():
+        ledger = run.parent / "nodes.jsonl"
+    nodes = cost.spans(cost.read_ledger(ledger))
     billed = cost.billed(
         nodes,
         prices,
