@@ -176,7 +176,7 @@ def spend_report(client: CostExplorerClient, start: dt.date, today: dt.date) -> 
     missed). Read-only; Cost Explorer lags by up to a day."""
     period = {"Start": start.isoformat(), "End": (today + dt.timedelta(days=1)).isoformat()}
 
-    def by_service(flt: Mapping[str, object]) -> dict[str, dict[str, float]]:
+    def by_service(flt: Mapping[str, object], metric: str) -> dict[str, dict[str, float]]:
         out: dict[str, dict[str, float]] = {}
         token: str | None = None
         while True:
@@ -193,7 +193,7 @@ def spend_report(client: CostExplorerClient, start: dt.date, today: dt.date) -> 
             for r in page["ResultsByTime"]:
                 month = r["TimePeriod"]["Start"][:7]
                 for g in r.get("Groups", []):
-                    usd = float(g["Metrics"]["NetUnblendedCost"]["Amount"])
+                    usd = float(g["Metrics"][metric]["Amount"])
                     if abs(usd) >= 0.005:
                         out.setdefault(month, {})[g["Keys"][0]] = round(usd, 2)
             token = page.get("NextPageToken")
@@ -207,18 +207,23 @@ def spend_report(client: CostExplorerClient, start: dt.date, today: dt.date) -> 
             {"Dimensions": {"Key": "SERVICE", "Values": list(PROJECT_SERVICES)}},
         ]
     }
-    tagged = by_service(tag)
-    loose = by_service(untagged)
-    total = round(sum(v for m in tagged.values() for v in m.values()), 2)
-    loose_total = round(sum(v for m in loose.values() for v in m.values()), 2)
+
+    def total(d: dict[str, dict[str, float]]) -> float:
+        return round(sum(v for m in d.values() for v in m.values()), 2)
+
+    # Gross is the usage as priced; net is after credits and discounts, what is paid.
+    tagged = by_service(tag, "UnblendedCost")
+    loose = by_service(untagged, "UnblendedCost")
     return {
         "from": start.isoformat(),
         "to": today.isoformat(),
-        "metric": "NetUnblendedCost, US$, before tax",
+        "metric": "UnblendedCost (gross) and NetUnblendedCost (after credits), US$, before tax",
         "tagged": tagged,
-        "tagged_total_usd": total,
+        "tagged_total_usd": total(tagged),
+        "tagged_net_total_usd": total(by_service(tag, "NetUnblendedCost")),
         "untagged_in_project_services": loose,
-        "untagged_total_usd": loose_total,
+        "untagged_total_usd": total(loose),
+        "untagged_net_total_usd": total(by_service(untagged, "NetUnblendedCost")),
         "cap_usd": CAP_USD,
     }
 

@@ -37,7 +37,7 @@ jobs:
           SINCE: ${{ inputs.since }}
         run: |
           uv run ballast session spend --since "$SINCE" --out spend.json > /dev/null
-          jq '{from, to, metric, tagged, tagged_total_usd, cap_usd}' spend.json
+          jq '{from, to, metric, tagged, tagged_total_usd, tagged_net_total_usd, cap_usd}' spend.json
       - uses: actions/upload-artifact@v4
         with:
           name: spend

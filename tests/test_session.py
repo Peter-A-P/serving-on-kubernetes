@@ -127,7 +127,9 @@ def test_spend_report_sums_the_tag_and_shows_only_project_services_untagged() ->
         calls.append(kw)
 
         def g(service: str, usd: str) -> dict[str, Any]:
-            return {"Keys": [service], "Metrics": {"NetUnblendedCost": {"Amount": usd}}}
+            net = str(float(usd) - 1)  # a dollar of credit on every line
+            m = {"UnblendedCost": {"Amount": usd}, "NetUnblendedCost": {"Amount": net}}
+            return {"Keys": [service], "Metrics": m}
 
         if "Tags" in kw["Filter"]:
             if "NextPageToken" not in kw:  # two pages: the second must be read too
@@ -151,6 +153,7 @@ def test_spend_report_sums_the_tag_and_shows_only_project_services_untagged() ->
     r = s.spend_report(client, dt.date(2026, 11, 1), dt.date(2026, 12, 19))
     assert r["tagged"] == {"2026-11": {"EC2 - Other": 10.0}, "2026-12": {"EC2 - Other": 5.5}}
     assert r["tagged_total_usd"] == 15.5
+    assert r["tagged_net_total_usd"] == 12.5  # 9.0 + 4.5 - 0.999: a credit line is kept
     assert r["untagged_total_usd"] == 2.25
     assert calls[0]["TimePeriod"] == {"Start": "2026-11-01", "End": "2026-12-20"}
     untagged = [c for c in calls if "And" in c["Filter"]]
