@@ -1,0 +1,36 @@
+# The same-answers runs in vLLM's batch-invariant mode (PLAN.md 2.5): configuration A's one
+# on-demand g6.xlarge with the invariant kernels. The default-kernel runs use values-eks-a.yaml.
+server:
+  engine: vllm
+  imagePullPolicy: IfNotPresent
+  servedModel: smallprint-2b
+  vllm:
+    # VLLM_BATCH_INVARIANT=1: the same answer whatever else is in the batch, for a price in
+    # throughput the same-answers table measures (PLAN.md 2.5).
+    batchInvariant: true
+  replicas: 1
+  # The g6.xlarge has 4 vCPU and 16 GiB; the request leaves room for the node's own agents and
+  # the device plugin, and the memory is what loading the bf16 weights needs on the host.
+  resources:
+    requests:
+      cpu: "3"
+      memory: 10Gi
+    limits:
+      nvidia.com/gpu: 1
+  nodeSelector:
+    ballast.dev/pool: serve-gpu
+    # The pool also offers g6.2xlarge, for the reclaim runs' spare only (PLAN.md 2.9,
+    # amended 2026-12-08); every measured replica stays on the g6.xlarge.
+    node.kubernetes.io/instance-type: g6.xlarge
+    # A machine left on is bought on demand: a spot reclaim would take the only server away.
+    karpenter.sh/capacity-type: on-demand
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+scaler:
+  enabled: false
+replay:
+  # The client on the on-demand system node, never on a pool that scales or is reclaimed.
+  nodeSelector:
+    ballast.dev/pool: system

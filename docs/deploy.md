@@ -185,6 +185,23 @@ five-minute cooldown and Karpenter's minute). Through the whole job, `deploy/eks
 writes every node and server pod every 15 seconds to `nodes.jsonl`, kept beside the run's
 records; the cost of the window is read from it, not estimated.
 
+`mode: closed` runs every test filing once instead of a window (`ballast closed`): one at a
+time is the unloaded reference, and `concurrency` 8, 32 and 64 are the same-answers runs. The
+kernels are the server's: install `values-eks-a-invariant.yaml` for vLLM's batch-invariant
+mode, `values-eks-a.yaml` for the default.
+
+What the window cost is read from the ledger and the dated price file. On the run day:
+Actions, `prices`, with `since` at or before the first replay's start; the artifact is
+`prices/<date>.json`, committed. Then, with the replay artifacts downloaded:
+
+```
+uv run ballast extract <run dir>... --prices prices/<date>.json
+uv run ballast report
+```
+
+`extract` grades each request with 06's grader and costs the hour (`ballast/cost.py`,
+`ballast/headline.py`) into `results/replays/<run>.json`; `report` fills the README.
+
 On k3d, for development:
 
 ```

@@ -36,6 +36,14 @@ on:
         description: "Upgrade the chart to `values` first, and wait for its starting state"
         type: boolean
         default: false
+      mode:
+        description: "open: the window at its trace times; closed: every filing once (PLAN.md 2.5)"
+        type: choice
+        options: [open, closed]
+        default: open
+      concurrency:
+        description: "closed only: requests in flight (1 is the unloaded reference)"
+        default: "1"
 
 concurrency:
   group: replay
@@ -51,7 +59,7 @@ jobs:
     environment: aws
     # A window is an hour, and time is never compressed (CLAUDE.md); with `install`, up to 30
     # minutes for the rollout and 30 more for D to reach zero.
-    timeout-minutes: 180
+    timeout-minutes: 210
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
@@ -63,6 +71,8 @@ jobs:
       LIMIT_S: ${{ inputs.limit_s }}
       VALUES: ${{ inputs.values }}
       INSTALL: ${{ inputs.install }}
+      MODE: ${{ inputs.mode }}
+      CONCURRENCY: ${{ inputs.concurrency }}
     steps:
       - if: inputs.environment == 'measured' && inputs.limit_s != ''
         run: |
@@ -77,7 +87,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-          role-duration-seconds: 11400
+          role-duration-seconds: 13200
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.16.3
@@ -129,6 +139,12 @@ jobs:
           run="${CONFIGURATION,,}-${WINDOW}-${GITHUB_RUN_ID}"
           extra=()
           [ -n "$LIMIT_S" ] && extra+=(--set "replay.limitS=$LIMIT_S")
+          if [ "$MODE" = closed ]; then
+            kernels=default
+            [ "$(yq '.server.vllm.batchInvariant // false' "deploy/helm/ballast/$VALUES")" = true ] && kernels=invariant
+            run="closed-c${CONCURRENCY}-${kernels}-${GITHUB_RUN_ID}"
+            extra+=(--set replay.mode=closed --set "replay.concurrency=$CONCURRENCY")
+          fi
           helm template ballast deploy/helm/ballast -n ballast -f "deploy/helm/ballast/$VALUES" \
             --show-only templates/replay-job.yaml \
             --set server.image="$image" --set replay.image="$replay_image" \
@@ -145,7 +161,7 @@ jobs:
           JOB: ${{ steps.job.outputs.name }}
         run: |
           ok=""
-          for i in $(seq 1 660); do
+          for i in $(seq 1 780); do
             state=$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.succeeded}/{.status.failed}')
             case "$state" in
               1/*) ok=1; break ;;

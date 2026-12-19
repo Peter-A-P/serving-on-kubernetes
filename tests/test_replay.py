@@ -21,6 +21,7 @@ from boundary.errors import ProviderError
 from ballast.replay.client import (
     RetriesOn,
     Scheduled,
+    closed_loop,
     open_loop,
     refuse_retries,
 )
@@ -227,3 +228,33 @@ def test_through_the_gateway_the_mock_queues_and_the_sender_does_not(
     assert done[-1] - done[0] > 0.35
     assert all(r.replica for r in result.records)
     assert all(r.first_token_s is not None for r in result.records)
+
+
+def test_the_closed_loop_holds_its_concurrency_and_keeps_the_order() -> None:
+    """Four workers over twelve requests of 0.05 s: three rounds, never more than four in
+    flight, and the records in the order given whatever order they finished in."""
+    server = SlowServer(0.05, fail={"r5"})
+    t0 = time.monotonic()
+    result = asyncio.run(
+        closed_loop(
+            server, schedule(12, 0.0), build, concurrency=4, run_id="c", purpose="t", timeout_s=5
+        )
+    )
+    elapsed = time.monotonic() - t0
+    assert [r.request_id for r in result.records] == [f"r{i}" for i in range(12)]
+    assert result.peak_in_flight == 4
+    assert 0.14 < elapsed < 0.5
+    assert result.failed == 1  # kept, not dropped
+
+
+def test_one_worker_is_one_at_a_time() -> None:
+    server = SlowServer(0.02)
+    result = asyncio.run(
+        closed_loop(
+            server, schedule(5, 0.0), build, concurrency=1, run_id="c", purpose="t", timeout_s=5
+        )
+    )
+    assert result.peak_in_flight == 1
+    sent = [r.sent_s for r in result.records]
+    done = [r.done_s for r in result.records]
+    assert all(s >= d for s, d in zip(sent[1:], done[:-1], strict=True))

@@ -123,6 +123,10 @@ replay:
   # tuning the scaler on k3d. The replay refuses it on a measured run.
   tuning: false
   timeoutS: 120
+  # open: a sealed window at its trace times; closed: every filing once, `concurrency` at a
+  # time (the reference run and the same-answers runs, PLAN.md 2.5).
+  mode: open
+  concurrency: 1
   # "development" off a measured session; the report refuses it.
   environment: development
   # Development only: replay the first N seconds of the window.

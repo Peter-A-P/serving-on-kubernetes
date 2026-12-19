@@ -21,7 +21,8 @@ metadata:
     project: ballast
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: {{ add 4500 (int (float64 $r.timeoutS)) }}
+  # A window is an hour; a closed run at concurrency 1 is 705 answers of about 5 s each.
+  activeDeadlineSeconds: {{ add (ternary 7200 4500 (eq $r.mode "closed")) (int (float64 $r.timeoutS)) }}
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
@@ -41,6 +42,23 @@ spec:
           workingDir: /app
           command: ["ballast"]
           args:
+            {{- if eq $r.mode "closed" }}
+            # Every test filing once, closed loop (PLAN.md 2.5): the reference at concurrency 1,
+            # the same-answers runs above it; the kernels are the server's.
+            - closed
+            - --run-id={{ $r.runName }}
+            - --concurrency={{ int $r.concurrency }}
+            - --kernels={{ ternary "invariant" "default" $s.vllm.batchInvariant }}
+            - --base-url=http://{{ include "ballast.name" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ $s.port }}/v1
+            - --served-model={{ $s.servedModel }}
+            - --timeout-s={{ $r.timeoutS | toString }}
+            - --environment={{ $r.environment }}
+            - --data-dir=/app/data
+            - --out=/work/run
+            {{- with $r.upload }}
+            - --upload={{ . }}
+            {{- end }}
+            {{- else }}
             - replay
             - --run-id={{ $r.runName }}
             - --configuration={{ required "replay.configuration is required" $r.configuration }}
@@ -69,6 +87,7 @@ spec:
             {{- end }}
             {{- with $r.upload }}
             - --upload={{ . }}
+            {{- end }}
             {{- end }}
           {{- with $r.resources }}
           resources: {{- toYaml . | nindent 12 }}

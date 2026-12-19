@@ -10,6 +10,7 @@ from typing import Any
 
 import typer
 
+from ballast import cost as cost_mod
 from ballast import session as session_mod
 from ballast.trace import fetch as trace_fetch
 from ballast.trace import thin as trace_thin
@@ -227,6 +228,46 @@ def replay_cmd(
         f"max send lag {result.max_send_lag_s * 1000:.1f} ms, peak in flight {result.peak_in_flight}"
         + (f", p50 {pct[50]:.2f} s, p95 {pct[95]:.2f} s" if pct else "")
         + (" (POOL-BOUND)" if result.pool_bound else "")
+    )
+
+
+@app.command("closed")
+def closed_cmd(
+    concurrency: int = typer.Option(..., help="Requests in flight: 1 is the unloaded reference."),
+    kernels: str = typer.Option(..., help="default, or invariant (vLLM's batch-invariant mode)."),
+    base_url: str = typer.Option(..., help="The server's OpenAI-compatible base URL."),
+    out: Path = typer.Option(..., help="Directory for run.json, records.jsonl, result.json."),
+    run_id: str = typer.Option(..., help="The run's name."),
+    served_model: str = typer.Option("smallprint-2b"),
+    timeout_s: float = typer.Option(120.0, help="A request past this is a failed answer."),
+    environment: str = typer.Option("development", help="'measured' only inside a session."),
+    data_dir: Path = typer.Option(Path("data")),
+    upload: str | None = typer.Option(None, help="s3://bucket/prefix for the run's files."),
+) -> None:
+    """Every test filing once, closed loop: the reference run and the same-answers runs."""
+    from ballast.replay.run import closed
+
+    result = closed(
+        run_id=run_id,
+        concurrency=concurrency,
+        kernels=kernels,
+        base_url=base_url,
+        served_model=served_model,
+        out_dir=out,
+        data_dir=data_dir,
+        timeout_s=timeout_s,
+        environment=environment,
+    )
+    if upload is not None:
+        from ballast.replay.upload import upload_run
+
+        for key in upload_run(out, upload, run_id):
+            typer.echo(f"uploaded {key}")
+    span = max((r.done_s for r in result.records), default=0.0)
+    typer.echo(
+        f"{run_id}: {len(result.records)} requests, {result.failed} failed, "
+        f"{len(result.records) / span if span else 0:.2f} requests a second, "
+        f"peak in flight {result.peak_in_flight}"
     )
 
 
@@ -564,6 +605,54 @@ def coldstart_extract_cmd(
     typer.echo(f"{len(records)} starts -> {out}")
 
 
+cost_app = typer.Typer(no_args_is_help=True, help="What a replay window cost (ballast/cost.py).")
+app.add_typer(cost_app, name="cost")
+
+
+@cost_app.command("prices")
+def cost_prices_cmd(
+    since: str = typer.Option(..., help="Spot history from this UTC time, ISO."),
+    out: Path = typer.Option(..., help="The dated price file to write."),
+) -> None:
+    """Read the dated price file from AWS: on-demand list prices and the spot history."""
+    import boto3
+
+    region = _env("AWS_REGION")
+    prices = cost_mod.read_prices(
+        boto3.client("pricing", region_name="us-east-1"),
+        boto3.client("ec2", region_name=region),
+        region=region,
+        since=dt.datetime.fromisoformat(since),
+        today=dt.datetime.now(dt.UTC).date(),
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(prices.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"{len(prices.spot)} spot points, on demand {prices.on_demand} -> {out}")
+
+
+@app.command("extract")
+def extract_cmd(
+    runs: list[Path] = typer.Argument(..., help="Measured replay directories"),
+    prices: Path = typer.Option(..., help="The dated price file (ballast cost prices)"),
+    data_dir: Path = typer.Option(Path("data"), help="Where 06's filings are cached"),
+    out: Path = typer.Option(Path("results/replays"), help="The committed records"),
+) -> None:
+    """Grade and cost measured replays into the records the headline is made from."""
+    from ballast import headline
+    from ballast.requests.filings import fetch_items, test_filings
+
+    items = test_filings(fetch_items(data_dir / "filings"))
+    price_file = cost_mod.Prices.model_validate_json(prices.read_text(encoding="utf-8"))
+    for run in runs:
+        rec = headline.extract(run, price_file, items)
+        path = headline.write(rec, out)
+        correct = sum(o[2] for o in rec["outcomes"])
+        typer.echo(
+            f"{rec['run_id']}: {rec['requests']} requests, {rec['failed']} failed, "
+            f"{correct} correct, US${rec['cost']['usd']:.2f} -> {path}"
+        )
+
+
 @app.command("report")
 def report_cmd(
     readme: Path = typer.Option(Path("README.md"), help="The README to fill"),
@@ -584,6 +673,12 @@ def report_cmd(
         body = report.reclaim_table(report.read_records(reclaims), schedule.read())
         text = report.fill(text, "reclaim", body)
         typer.echo(f"reclaim: {reclaims}")
+    replays = results / "replays"
+    if any(replays.glob("*.json")):
+        from ballast import headline
+
+        text = report.fill(text, "headline", headline.table(headline.read_all(replays)))
+        typer.echo(f"headline: {replays}")
     readme.write_text(text, encoding="utf-8")
 
 

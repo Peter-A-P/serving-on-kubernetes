@@ -1,0 +1,40 @@
+# The dated price file (PLAN.md 2.4 and section 7): on-demand list prices from the AWS Price
+# List API and the spot price history since `since`, read on the run day and committed to
+# prices/ from the artifact. Public prices only; nothing about the account is in it.
+name: prices
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "Spot history from this UTC time, ISO (the first replay's start, or earlier)"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 10
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      SINCE: ${{ inputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: uv run ballast cost prices --since "$SINCE" --out "prices/$(date -u +%F).json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prices
+          path: prices/
+          retention-days: 30

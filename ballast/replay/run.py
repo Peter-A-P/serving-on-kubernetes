@@ -23,6 +23,7 @@ from ballast.replay import schedule as schedule_mod
 from ballast.replay.client import (
     ReplayResult,
     Scheduled,
+    closed_loop,
     open_loop,
     refuse_retries,
     replay_transport,
@@ -181,6 +182,90 @@ def replay(
             build,
             run_id=run_id,
             purpose=f"replay:{configuration}:{window.name}",
+            timeout_s=timeout_s,
+        )
+    )
+    with (out_dir / "records.jsonl").open("w", encoding="utf-8") as fh:
+        for record in result.records:
+            fh.write(record.model_dump_json() + "\n")
+    summary = result.model_dump(exclude={"records"})
+    summary["failed"] = result.failed
+    (out_dir / "result.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return result
+
+
+class ClosedHeader(BaseModel):
+    """A closed-loop run over all 705 filings: the unloaded reference (one at a time) or a
+    same-answers run at a fixed concurrency (PLAN.md 2.5)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    run_id: str
+    kind: str = "closed"
+    concurrency: int
+    #: "default" or "invariant" (vLLM's batch-invariant mode), as the server was started.
+    kernels: str
+    requests: int
+    served_model: str
+    base_url: str
+    environment: str
+
+
+def closed(
+    *,
+    run_id: str,
+    concurrency: int,
+    kernels: str,
+    base_url: str,
+    served_model: str,
+    out_dir: Path,
+    data_dir: Path,
+    timeout_s: float,
+    environment: str,
+) -> ReplayResult:
+    """Every test filing once, in file order, `concurrency` at a time."""
+    if kernels not in ("default", "invariant"):
+        raise ValueError(f"kernels is default or invariant, got {kernels!r}")
+    items = test_filings(fetch_items(data_dir / "filings"))
+    by_id = {i.item.item_id: i for i in items}
+    plan = [
+        Scheduled(request_id=f"f{n:03d}", offset_s=0.0, arrival_us=0, filing_id=i.item.item_id)
+        for n, i in enumerate(items)
+    ]
+    prompt = build_prompt(PromptStyle.ZERO_SHOT)
+
+    def build(item: Scheduled) -> ChatRequest:
+        filing = by_id[item.filing_id].item
+        return ChatRequest(
+            model=f"{PROVIDER}/{served_model}",
+            messages=prompt.messages(filing.text),
+            system=prompt.system,
+            max_tokens=1024,
+            temperature=0.0,
+        )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    config = load_config(write_gateway_config(out_dir / "gateway", base_url, timeout_s))
+    refuse_retries(config)
+    gateway = Gateway(config, project=PROJECT, transport=replay_transport(config))
+    header = ClosedHeader(
+        run_id=run_id,
+        concurrency=concurrency,
+        kernels=kernels,
+        requests=len(plan),
+        served_model=served_model,
+        base_url=base_url,
+        environment=environment,
+    )
+    (out_dir / "run.json").write_text(header.model_dump_json(indent=2) + "\n")
+    result = asyncio.run(
+        closed_loop(
+            gateway,
+            plan,
+            build,
+            concurrency=concurrency,
+            run_id=run_id,
+            purpose=f"closed:{kernels}:{concurrency}",
             timeout_s=timeout_s,
         )
     )

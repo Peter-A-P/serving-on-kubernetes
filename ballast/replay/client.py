@@ -26,7 +26,7 @@ import asyncio
 import datetime as dt
 import itertools
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from typing import Protocol
 
 import httpx
@@ -145,30 +145,18 @@ def _status(response: ChatResponse) -> tuple[str, bool]:
     return "ok", True
 
 
-async def open_loop(
+def _make_send(
     caller: StreamCaller,
-    schedule: Sequence[Scheduled],
-    build: Callable[[Scheduled], ChatRequest],
+    built: Mapping[str, ChatRequest],
     *,
     run_id: str,
     purpose: str,
     timeout_s: float,
-    clock: Callable[[], float] = time.monotonic,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-) -> ReplayResult:
-    """Send every request in `schedule` at its offset, open loop, and record each one."""
-    if timeout_s <= 0:
-        raise ValueError("timeout_s must be positive")
-    offsets = [s.offset_s for s in schedule]
-    if any(b < a for a, b in itertools.pairwise(offsets)):
-        raise ValueError("the schedule must be sorted by offset")
-
-    # Requests are built before the clock starts, so building one cannot delay sending the next.
-    built: Mapping[str, ChatRequest] = {s.request_id: build(s) for s in schedule}
-    state = {"in_flight": 0, "peak": 0}
-    max_lag = 0.0
-    started_at = dt.datetime.now(dt.UTC).isoformat(timespec="microseconds")
-    t0 = clock()
+    state: dict[str, int],
+    clock: Callable[[], float],
+    t0: float,
+) -> Callable[[Scheduled, float, int], Coroutine[None, None, RequestRecord]]:
+    """One request sent, streamed and recorded; shared by the open and the closed loop."""
 
     async def send(item: Scheduled, sent: float, in_flight: int) -> RequestRecord:
         response: ChatResponse | None = None
@@ -232,6 +220,45 @@ async def open_loop(
             ledger_call_uid=response.call_uid,
         )
 
+    return send
+
+
+async def open_loop(
+    caller: StreamCaller,
+    schedule: Sequence[Scheduled],
+    build: Callable[[Scheduled], ChatRequest],
+    *,
+    run_id: str,
+    purpose: str,
+    timeout_s: float,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> ReplayResult:
+    """Send every request in `schedule` at its offset, open loop, and record each one."""
+    if timeout_s <= 0:
+        raise ValueError("timeout_s must be positive")
+    offsets = [s.offset_s for s in schedule]
+    if any(b < a for a, b in itertools.pairwise(offsets)):
+        raise ValueError("the schedule must be sorted by offset")
+
+    # Requests are built before the clock starts, so building one cannot delay sending the next.
+    built: Mapping[str, ChatRequest] = {s.request_id: build(s) for s in schedule}
+    state = {"in_flight": 0, "peak": 0}
+    max_lag = 0.0
+    started_at = dt.datetime.now(dt.UTC).isoformat(timespec="microseconds")
+    t0 = clock()
+
+    send = _make_send(
+        caller,
+        built,
+        run_id=run_id,
+        purpose=purpose,
+        timeout_s=timeout_s,
+        state=state,
+        clock=clock,
+        t0=t0,
+    )
+
     tasks: list[asyncio.Task[RequestRecord]] = []
     for item in schedule:
         delay = item.offset_s - (clock() - t0)
@@ -249,6 +276,67 @@ async def open_loop(
         timeout_s=timeout_s,
         records=tuple(records),
         max_send_lag_s=max_lag,
+        peak_in_flight=state["peak"],
+        pool_bound=state["peak"] >= REPLAY_POOL,
+    )
+
+
+async def closed_loop(
+    caller: StreamCaller,
+    items: Sequence[Scheduled],
+    build: Callable[[Scheduled], ChatRequest],
+    *,
+    concurrency: int,
+    run_id: str,
+    purpose: str,
+    timeout_s: float,
+    clock: Callable[[], float] = time.monotonic,
+) -> ReplayResult:
+    """06's closed loop: `concurrency` workers, each sending the next request in `items` as
+    soon as its last one has finished. One worker is the unloaded reference every replay's
+    answers are compared with; 8, 32 and 64 are the same-answers runs (PLAN.md 2.5). Records
+    come back in the order of `items`, and `scheduled_s` is when each was actually sent."""
+    if concurrency < 1:
+        raise ValueError("concurrency must be at least 1")
+    if timeout_s <= 0:
+        raise ValueError("timeout_s must be positive")
+    built: Mapping[str, ChatRequest] = {s.request_id: build(s) for s in items}
+    state = {"in_flight": 0, "peak": 0}
+    started_at = dt.datetime.now(dt.UTC).isoformat(timespec="microseconds")
+    t0 = clock()
+    send = _make_send(
+        caller,
+        built,
+        run_id=run_id,
+        purpose=purpose,
+        timeout_s=timeout_s,
+        state=state,
+        clock=clock,
+        t0=t0,
+    )
+    order = {s.request_id: i for i, s in enumerate(items)}
+    queue = iter(items)
+    records: list[RequestRecord] = []
+
+    async def worker() -> None:
+        # One shared iterator: nothing awaits between taking an item and counting it in flight.
+        for item in queue:
+            state["in_flight"] += 1
+            state["peak"] = max(state["peak"], state["in_flight"])
+            sent = clock() - t0
+            record = await send(
+                item.model_copy(update={"offset_s": sent}), sent, state["in_flight"]
+            )
+            records.append(record)
+
+    await asyncio.gather(*(worker() for _ in range(min(concurrency, len(items)))))
+    records.sort(key=lambda r: order[r.request_id])
+    return ReplayResult(
+        run_id=run_id,
+        started_at_utc=started_at,
+        timeout_s=timeout_s,
+        records=tuple(records),
+        max_send_lag_s=0.0,
         peak_in_flight=state["peak"],
         pool_bound=state["peak"] >= REPLAY_POOL,
     )

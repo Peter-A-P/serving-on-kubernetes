@@ -144,6 +144,16 @@ answers that differ from the unloaded reference, the field accuracy of the diffe
 and the throughput the invariant mode gives up. Whichever is used for the headline is stated;
 the default is the one a team would deploy.
 
+Amended 2026-12-19, **run on the session's g6.xlarge, not a rented card.** The same-answers
+runs and the unloaded reference are a closed loop over all 705 filings (`ballast closed`,
+`replay.mode: closed` in the chart): one request at a time for the reference, 8, 32 and 64 at
+once for the rest, each with the default kernels (`values-eks-a.yaml`) and the batch-invariant
+ones (`values-eks-a-invariant.yaml`). They run as a Job in a session beside configuration A's
+one on-demand L4, which is the card every headline number is measured on, so the table needs
+no second machine, image or account, and no claim that a rented L4 behaves as EC2's does.
+Identity is read against the concurrency-1 run with the same kernels; the replay's answers are
+read against the default concurrency-1 run, which is also the gate's unloaded reference (2.4).
+
 ### 2.6 The four configurations
 
 | | Configuration | What scales | Why it is here |
