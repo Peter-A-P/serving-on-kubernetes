@@ -632,20 +632,29 @@ def cost_prices_cmd(
 
 @app.command("extract")
 def extract_cmd(
-    runs: list[Path] = typer.Argument(..., help="Measured replay directories"),
-    prices: Path = typer.Option(..., help="The dated price file (ballast cost prices)"),
+    runs: list[Path] = typer.Argument(..., help="Measured replay or closed-run directories"),
+    prices: Path | None = typer.Option(None, help="The dated price file, for replays"),
     data_dir: Path = typer.Option(Path("data"), help="Where 06's filings are cached"),
-    out: Path = typer.Option(Path("results/replays"), help="The committed records"),
+    results: Path = typer.Option(Path("results"), help="The committed records"),
 ) -> None:
-    """Grade and cost measured replays into the records the headline is made from."""
-    from ballast import headline
+    """Grade measured runs into the records the README is made from: a replay, costed, into
+    results/replays/; a closed run into results/closed/."""
+    from ballast import answers, headline
     from ballast.requests.filings import fetch_items, test_filings
 
     items = test_filings(fetch_items(data_dir / "filings"))
-    price_file = cost_mod.Prices.model_validate_json(prices.read_text(encoding="utf-8"))
     for run in runs:
+        if json.loads((run / "run.json").read_text(encoding="utf-8")).get("kind") == "closed":
+            rec = answers.extract(run, items)
+            path = answers.write(rec, results / "closed")
+            right = sum(row[1] for row in rec["rows"])
+            typer.echo(f"{rec['run_id']}: {rec['failed']} failed, {right} right -> {path}")
+            continue
+        if prices is None:
+            raise typer.BadParameter("a replay is costed: give --prices")
+        price_file = cost_mod.Prices.model_validate_json(prices.read_text(encoding="utf-8"))
         rec = headline.extract(run, price_file, items)
-        path = headline.write(rec, out)
+        path = headline.write(rec, results / "replays")
         correct = sum(o[2] for o in rec["outcomes"])
         typer.echo(
             f"{rec['run_id']}: {rec['requests']} requests, {rec['failed']} failed, "
@@ -679,6 +688,13 @@ def report_cmd(
 
         text = report.fill(text, "headline", headline.table(headline.read_all(replays)))
         typer.echo(f"headline: {replays}")
+    closed = results / "closed"
+    if any(closed.glob("*.json")):
+        from ballast import answers, headline
+
+        body = answers.table(answers.read_all(closed), headline.read_all(replays))
+        text = report.fill(text, "answers", body)
+        typer.echo(f"answers: {closed}")
     readme.write_text(text, encoding="utf-8")
 
 

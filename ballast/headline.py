@@ -87,13 +87,16 @@ def extract(run: Path, prices: cost.Prices, items: Sequence[SplitItem]) -> dict[
         "pool_bound": result["pool_bound"],
         "cost": json.loads(billed.model_dump_json()),
         "prices_read_on": prices.read_on.isoformat(),
-        # scheduled_s, latency_s (None: never finished), every field right, the field mask
+        # scheduled_s, latency_s (None: never finished), every field right, the field mask,
+        # the filing, and the answer's hash (byte identity against the reference, PLAN.md 2.5)
         "outcomes": [
             [
                 round(o.scheduled_s, 3),
                 None if o.latency_s is None else round(o.latency_s, 3),
                 int(o.correct),
                 o.fields,
+                o.filing_id,
+                o.answer_sha,
             ]
             for o in outcomes
         ],
@@ -119,7 +122,7 @@ def _blocks(records: Sequence[Mapping[str, Any]]) -> list[np.ndarray]:
     out = []
     for r in records:
         rows = np.array(
-            [[math.inf if lat is None else lat, ok, t] for t, lat, ok, _ in r["outcomes"]],
+            [[math.inf if lat is None else lat, ok, t] for t, lat, ok, *_ in r["outcomes"]],
             dtype=np.float64,
         ).reshape(-1, 3)
         for b in range(int(WINDOW_S // BLOCK_S)):

@@ -12,6 +12,7 @@ order, for the gate's one suite per field.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict
@@ -40,9 +41,15 @@ class Outcome(BaseModel):
     correct: bool
     #: Bit i set when FIELD_NAMES[i] was right.
     fields: int
+    #: The answer's text, hashed (sha256, 16 hex digits): byte identity without the text.
+    answer_sha: str | None = None
 
     def field(self, name: str) -> bool:
         return bool(self.fields >> FIELD_NAMES.index(name) & 1)
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def grade(records: Iterable[RequestRecord], items: Sequence[SplitItem]) -> list[Outcome]:
@@ -74,6 +81,7 @@ def grade(records: Iterable[RequestRecord], items: Sequence[SplitItem]) -> list[
                 ok=answered,
                 correct=mask == (1 << len(FIELD_NAMES)) - 1,
                 fields=mask,
+                answer_sha=digest(r.answer) if answered and r.answer is not None else None,
             )
         )
     return out

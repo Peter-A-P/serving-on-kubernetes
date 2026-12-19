@@ -200,7 +200,9 @@ uv run ballast report
 ```
 
 `extract` grades each request with 06's grader and costs the hour (`ballast/cost.py`,
-`ballast/headline.py`) into `results/replays/<run>.json`; `report` fills the README.
+`ballast/headline.py`) into `results/replays/<run>.json`, and a closed run into
+`results/closed/<run>.json` (`ballast/answers.py`, no prices needed); `report` fills the
+README.
 
 On k3d, for development:
 
