@@ -53,7 +53,7 @@ class Spent:
     def __init__(self, usd: float) -> None:
         self.usd = usd
 
-    def month_to_date_usd(self, today: dt.date) -> float:
+    def project_to_date_usd(self, today: dt.date) -> float:
         return self.usd
 
 
@@ -95,9 +95,9 @@ def test_open_refuses_while_a_session_is_live(aws: list[s.Clients]) -> None:
 
 def test_open_refuses_past_the_cap(aws: list[s.Clients]) -> None:
     with pytest.raises(s.SessionRefused, match="would pass the cap"):
-        s.open_session(store(aws), Spent(105), estimate_usd=8, purpose="x", now=NOW)
+        s.open_session(store(aws), Spent(135), estimate_usd=8, purpose="x", now=NOW)
     assert store(aws).get() is None
-    s.open_session(store(aws), Spent(100), estimate_usd=8, purpose="x", now=NOW)
+    s.open_session(store(aws), Spent(130), estimate_usd=8, purpose="x", now=NOW)
 
 
 def test_open_refuses_a_free_or_endless_session(aws: list[s.Clients]) -> None:
@@ -107,17 +107,24 @@ def test_open_refuses_a_free_or_endless_session(aws: list[s.Clients]) -> None:
         s.open_session(store(aws), Spent(0), estimate_usd=5, purpose="x", now=NOW, hours=24)
 
 
-def test_cost_explorer_spend_is_filtered_by_the_tag() -> None:
+def test_cost_explorer_spend_is_the_tagged_project_to_date() -> None:
     seen: dict[str, Any] = {}
 
     def get_cost_and_usage(**kw: Any) -> dict[str, Any]:
         seen.update(kw)
-        return {"ResultsByTime": [{"Total": {"UnblendedCost": {"Amount": "41.25"}}}]}
+        return {
+            "ResultsByTime": [
+                {"Total": {"UnblendedCost": {"Amount": amount}}}
+                for amount in ("0.25", "49.75", "41.25")
+            ]
+        }
 
     client = cast("CostExplorerClient", SimpleNamespace(get_cost_and_usage=get_cost_and_usage))
-    assert s.CostExplorerSpend(client).month_to_date_usd(dt.date(2026, 11, 20)) == 41.25
+    # In January the count still starts at the project's first month: a month-to-date count
+    # would forget November and December and let the cap be passed.
+    assert s.CostExplorerSpend(client).project_to_date_usd(dt.date(2027, 1, 20)) == 91.25
     assert seen["Filter"] == {"Tags": {"Key": "project", "Values": ["ballast"]}}
-    assert seen["TimePeriod"] == {"Start": "2026-11-01", "End": "2026-11-21"}
+    assert seen["TimePeriod"] == {"Start": "2026-11-01", "End": "2027-01-21"}
 
 
 def test_spend_report_sums_the_tag_and_shows_only_project_services_untagged() -> None:

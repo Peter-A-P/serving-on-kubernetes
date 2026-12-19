@@ -494,16 +494,30 @@ and 17 recorded in October. No model vendor is called.
 
 **Estimate CA$118; range CA$75 to 150.** The low end is all spot in us-east-1 with fewer
 repeats (about US$55); the high end is half the node-hours on demand when spot capacity is
-missing, and 100 node-hours (about US$110). **Hard cap CA$150** (US$111): an AWS budget on
-the `project=ballast` tag alerts at 50, 80 and 100 percent, and `ballast session open`
-refuses to start a session when the month's tagged spend plus the session's estimate would
-pass the cap. **Teardown rule:** no cluster outlives its session; the lock expires after six
+missing, and 100 node-hours (about US$110). **Hard cap CA$150** (US$111; raised to CA$189, US$140,
+on 2026-12-19, below): an AWS budget on the `project=ballast` tag alerts at 50, 80 and 100
+percent, and `ballast session open` refuses to start a session when the tagged spend plus the
+session's estimate would pass the cap. **Teardown rule:** no cluster outlives its session; the lock expires after six
 hours and the hourly job destroys whatever is tagged and unlocked. Leaving three GPU nodes up
 for a week on demand would cost about US$450, three times the cap, which is why the rule is
 code and not a habit.
 
 If the GPU node-hours run over, the order in section 6 is the order of what goes. Actual spend
 is recorded next to this estimate when the bills arrive, never by editing the estimate.
+
+Amended 2026-12-19: **the cap is raised to CA$189 (US$140), and counted for the whole
+project.** Cost Explorer on 2026-12-19 showed US$49.93 tagged since November (before tax),
+almost all of it the cold-start and reclaim sessions, which ran over their share of the
+estimate on failed opens when EC2 had no g6.xlarge. What is left to run (the four
+configurations on three windows with repeats, the break-even levels, the single-card week 2
+tables, storage kept until the end, and reruns when capacity fails) comes to about US$70 at
+the rates those sessions showed, US$55 to 90, which the old cap's US$61 remaining would not
+cover without dropping rows section 6 keeps. The cap is raised by about US$30 rather than the
+order in section 6 applied early. Second, `ballast session open` counted only the month's
+tagged spend, so on the first of a month the count began again from zero, which a project
+cap cannot allow; it now counts tagged spend from 2026-11-01 to the day it runs. The AWS
+budget stays monthly: it is the email alert, the second line; the refusal in code is the
+first.
 
 ## 8. Handover and reuse
 

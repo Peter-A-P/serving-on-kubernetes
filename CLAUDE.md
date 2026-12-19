@@ -34,7 +34,7 @@ change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
   `session close` destroys and then runs `teardown check`, which must find zero billable
   resources tagged `project=ballast`. The hourly watchdog destroys anything tagged and unlocked.
   Never disable either to finish a run.
-- **The budget is enforced in code.** `session open` refuses when the month's tagged spend plus
+- **The budget is enforced in code.** `session open` refuses when the project's tagged spend to date plus
   the session's estimate would pass the cap in PLAN.md section 7.
 - **No NAT gateway, no load balancer**: both bill by the hour; the replay client runs inside
   the cluster.

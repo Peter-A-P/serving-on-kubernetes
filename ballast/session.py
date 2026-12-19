@@ -3,8 +3,8 @@
 Leaving three GPU nodes up for a week on demand would cost about three times the project's cap
 (PLAN.md section 7), so the rule is code, not a habit (CLAUDE.md):
 
-- `open_session` refuses while another session's lock is live, and refuses when the month's
-  spend tagged `project=ballast` plus this session's estimate would pass the cap. Otherwise it
+- `open_session` refuses while another session's lock is live, and refuses when the project's
+  spend to date tagged `project=ballast` plus this session's estimate would pass the cap. Otherwise it
   writes a lock with an expiry (six hours by default) to S3, where the hourly watchdog in
   GitHub Actions can read it.
 - `check` lists what is left. **Hourly** resources (instances, EKS clusters, EBS volumes,
@@ -52,8 +52,10 @@ TAG_VALUE = "ballast"
 CLUSTER_PREFIX = "ballast"
 # The role Karpenter's nodes run as (deploy/terraform/session/main.tf, node_iam_role_name).
 NODE_ROLE = "ballast-karpenter-node"
-#: PLAN.md section 7: hard cap CA$150, at 1.35 CAD/USD.
-CAP_USD = 111.0
+#: PLAN.md section 7: hard cap CA$189, at 1.35 CAD/USD (raised from US$111 on 2026-12-19).
+CAP_USD = 140.0
+#: The cap is for the whole project, so spend is counted from its first month, not this one.
+PROJECT_START = dt.date(2026, 11, 1)
 LOCK_HOURS = 6.0
 LOCK_KEY = "session/lock.json"
 #: us-east-1 first since the 2026-11-19 amendment (PLAN.md 2.7); buckets are listed from it.
@@ -125,12 +127,15 @@ class S3LockStore:
 
 
 class SpendSource(Protocol):
-    def month_to_date_usd(self, today: dt.date) -> float: ...
+    def project_to_date_usd(self, today: dt.date) -> float: ...
 
 
 @dataclass
 class CostExplorerSpend:
-    """Month-to-date unblended cost tagged `project=ballast`, from Cost Explorer.
+    """Unblended cost tagged `project=ballast` from PROJECT_START to today, from Cost Explorer.
+
+    Project to date, not month to date: the cap is the project's, and a month-to-date count
+    would start again from zero on the first of each month.
 
     Cost Explorer lags by up to a day, and only sees the tag once it is activated as a cost
     allocation tag (a week-0 step, docs/deploy.md). The lag is why every session's estimate is
@@ -139,8 +144,8 @@ class CostExplorerSpend:
 
     client: CostExplorerClient
 
-    def month_to_date_usd(self, today: dt.date) -> float:
-        start = today.replace(day=1)
+    def project_to_date_usd(self, today: dt.date) -> float:
+        start = PROJECT_START
         end = today + dt.timedelta(days=1)
         result = self.client.get_cost_and_usage(
             TimePeriod={"Start": start.isoformat(), "End": end.isoformat()},
@@ -248,10 +253,10 @@ def open_session(
         raise SessionRefused(
             f"session {current.session_id} is open until {current.expires_at.isoformat()}"
         )
-    spent = spend.month_to_date_usd(now.date())
+    spent = spend.project_to_date_usd(now.date())
     if spent + estimate_usd > cap_usd:
         raise SessionRefused(
-            f"month-to-date tagged spend US${spent:.2f} plus this session's US${estimate_usd:.2f} "
+            f"project-to-date tagged spend US${spent:.2f} plus this session's US${estimate_usd:.2f} "
             f"would pass the cap of US${cap_usd:.2f} (PLAN.md section 7)"
         )
     lock = Lock(

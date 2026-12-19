@@ -121,7 +121,7 @@ runs `ballast teardown check --final`, which must be clean.
 Actions, `session`, Run workflow:
 
 - **open**: `ballast session open` takes the lock, or refuses (exit 2) when a session is live
-  or the month's tagged spend plus the estimate would pass the cap; the CPU image is built
+  or the project's tagged spend since 2026-11-01 plus the estimate would pass the cap; the CPU image is built
   and pushed once per commit; `terraform apply` builds the VPC, EKS and Karpenter's AWS side;
   `deploy/eks/up.sh` installs Karpenter and its node pools, Prometheus, KEDA and the chart.
   If any step after the lock fails, the same job empties and destroys what it built and

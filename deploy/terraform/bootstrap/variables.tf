@@ -28,9 +28,9 @@ variable "create_github_oidc_provider" {
 }
 
 variable "cap_usd" {
-  description = "PLAN.md section 7: hard cap CA$150 at 1.35 CAD/USD. Same as CAP_USD in ballast/session.py."
+  description = "PLAN.md section 7: hard cap CA$189 at 1.35 CAD/USD (raised 2026-12-19). Same as CAP_USD in ballast/session.py."
   type        = number
-  default     = 111
+  default     = 140
 }
 
 variable "alert_email" {

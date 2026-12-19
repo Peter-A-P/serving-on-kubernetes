@@ -27,7 +27,7 @@ class Spent:
     def __init__(self, usd: float) -> None:
         self.usd = usd
 
-    def month_to_date_usd(self, today: dt.date) -> float:
+    def project_to_date_usd(self, today: dt.date) -> float:
         return self.usd
 
 
@@ -81,7 +81,7 @@ def test_a_second_session_is_refused_with_a_failing_exit(
 
 
 def test_the_budget_refusal_stops_the_workflow(aws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _spend(monkeypatch, 110.0)
+    _spend(monkeypatch, 139.0)
     result = runner.invoke(app, ["session", "open", "--estimate-usd", "2", "--purpose", "x"])
     assert result.exit_code == 2
     assert "would pass the cap" in result.output

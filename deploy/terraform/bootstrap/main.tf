@@ -85,7 +85,8 @@ resource "aws_s3_bucket_public_access_block" "results" {
 # --- The budget: alerts at 50, 80 and 100 percent of the cap on the project tag -------------
 #
 # The cap itself is enforced by `ballast session open` (ballast/session.py, CAP_USD); this is
-# the second line, an email when spend crosses a threshold. It only sees spend once `project`
+# the second line, an email when spend crosses a threshold. The budget is monthly, so it
+# only warns about a month; the refusal in code counts the whole project (PLAN.md section 7). It only sees spend once `project`
 # is an active cost allocation tag (activate_cost_tag below, or the Billing console).
 
 resource "aws_budgets_budget" "cap" {
