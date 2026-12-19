@@ -63,7 +63,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "boto3-stubs", extra = ["ce", "ec2", "eks", "elb", "elbv2", "iam", "s3"] },
+    { name = "boto3-stubs", extra = ["ce", "ec2", "eks", "elb", "elbv2", "iam", "pricing", "s3"] },
     { name = "moto", extra = ["resourcegroupstaggingapi", "s3"] },
     { name = "mypy" },
     { name = "pytest" },
@@ -90,7 +90,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "boto3-stubs", extras = ["ce", "ec2", "eks", "elb", "elbv2", "iam", "s3"], specifier = ">=1.35,<2" },
+    { name = "boto3-stubs", extras = ["ce", "ec2", "eks", "elb", "elbv2", "iam", "pricing", "s3"], specifier = ">=1.35,<2" },
     { name = "moto", extras = ["ce", "ec2", "eks", "elbv2", "iam", "resourcegroupstaggingapi", "s3"], specifier = ">=5,<6" },
     { name = "mypy", specifier = ">=1,<2" },
     { name = "pytest", specifier = ">=9,<10" },
@@ -144,6 +144,9 @@ elbv2 = [
 ]
 iam = [
     { name = "mypy-boto3-iam" },
+]
+pricing = [
+    { name = "mypy-boto3-pricing" },
 ]
 s3 = [
     { name = "mypy-boto3-s3" },
@@ -799,6 +802,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/04/eb/fc615caf1a4ba6e28c874e286f0bb9f4af5af5b1b2b493e09d655f6bc0bc/mypy_boto3_iam-1.43.70.tar.gz", hash = "sha256:68bf4e6890ecaae76852d501090b8fd0b0438424009082a20bfe612f93de28fa", size = 91526, upload-time = "2026-08-12T19:27:46.787Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/12/5f/c55267013818a0bc582e9a0acdfa6ac882610deef956f1bf6ae6d6a8e4e1/mypy_boto3_iam-1.43.70-py3-none-any.whl", hash = "sha256:88363b6c33062c7e97813c73e9abb498e6a0aa7e53622925329aefefbc529ee7", size = 97195, upload-time = "2026-08-12T19:27:45.483Z" },
+]
+
+[[package]]
+name = "mypy-boto3-pricing"
+version = "1.43.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/cb/68/1c8d2a746637b891ddd5ad46bd811c099368b9511b958383e157e00cadb5/mypy_boto3_pricing-1.43.0.tar.gz", hash = "sha256:6e3e3f8d413ca6438b2220b5ba6e5353401585cf3beef5999dd7a2c6cc4cb617", size = 17281, upload-time = "2026-04-29T23:04:33.702Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/34/31f4417c653542aa5e70ebc3d9ddd8566bd573cb02d75a527bbc6a25a547/mypy_boto3_pricing-1.43.0-py3-none-any.whl", hash = "sha256:c9fbafb0a2b98d4fe011e9be4ec438d077efaf0d50af19ad8bc57cb1d06e97d4", size = 22538, upload-time = "2026-04-29T23:04:31.183Z" },
 ]
 
 [[package]]

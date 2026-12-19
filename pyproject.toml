@@ -57,7 +57,7 @@ dev = [
   # line with the single mock_aws decorator the tests use.
   "moto[ce,ec2,eks,elbv2,iam,resourcegroupstaggingapi,s3]>=5,<6",
   # Types for the boto3 clients mypy --strict checks; the same major line as boto3.
-  "boto3-stubs[ce,ec2,eks,elb,elbv2,iam,s3]>=1.35,<2",
+  "boto3-stubs[ce,ec2,eks,elb,elbv2,iam,pricing,s3]>=1.35,<2",
 ]
 
 [project.scripts]
