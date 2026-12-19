@@ -103,6 +103,12 @@ Billing, Cost allocation tags, select `project`, Activate (or re-apply the boots
 `-var activate_cost_tag=true`). Until then the budget refusal sees zero spend; the first
 sessions are CPU-only and cost under a dollar each, which is why that order is acceptable.
 
+What the project has cost so far: Actions, `spend`, Run workflow (`ballast session spend`). The
+log shows the tagged cost by month and service. The one-day artifact also lists the untagged
+cost in the services a session uses: EKS's control plane and public IPv4 addresses carry no
+resource tag, and other projects may share those services, so that figure is an upper bound on
+what the tag missed. Both are before tax, and Cost Explorer lags by up to a day.
+
 ## 4. The kept resources (once)
 
 Actions, `kept`, Run workflow, action `apply`. It makes the ECR repository for the CPU image

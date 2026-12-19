@@ -1,0 +1,45 @@
+# What the project has cost so far, from Cost Explorer (`ballast session spend`). Read-only:
+# no cluster, no lock. The log shows only the cost tagged project=ballast, the number the
+# README will publish. The full report, which also lists untagged cost in the services a
+# session uses (some of it may be other projects'), is a one-day artifact, so it is gone
+# before the repository is public.
+name: spend
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "First day counted (ISO date)"
+        default: "2026-11-01"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  report:
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Spend
+        env:
+          SINCE: ${{ inputs.since }}
+        run: |
+          uv run ballast session spend --since "$SINCE" --out spend.json > /dev/null
+          jq '{from, to, metric, tagged, tagged_total_usd, cap_usd}' spend.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spend
+          path: spend.json
+          retention-days: 1

@@ -120,6 +120,46 @@ def test_cost_explorer_spend_is_filtered_by_the_tag() -> None:
     assert seen["TimePeriod"] == {"Start": "2026-11-01", "End": "2026-11-21"}
 
 
+def test_spend_report_sums_the_tag_and_shows_only_project_services_untagged() -> None:
+    calls: list[dict[str, Any]] = []
+
+    def get_cost_and_usage(**kw: Any) -> dict[str, Any]:
+        calls.append(kw)
+
+        def g(service: str, usd: str) -> dict[str, Any]:
+            return {"Keys": [service], "Metrics": {"NetUnblendedCost": {"Amount": usd}}}
+
+        if "Tags" in kw["Filter"]:
+            if "NextPageToken" not in kw:  # two pages: the second must be read too
+                nov = {
+                    "TimePeriod": {"Start": "2026-11-01"},
+                    "Groups": [g("EC2 - Other", "10.004")],
+                }
+                return {"ResultsByTime": [nov], "NextPageToken": "p2"}
+            dec = {
+                "TimePeriod": {"Start": "2026-12-01"},
+                "Groups": [g("EC2 - Other", "5.50"), g("Tax", "0.001")],
+            }
+            return {"ResultsByTime": [dec]}
+        dec = {
+            "TimePeriod": {"Start": "2026-12-01"},
+            "Groups": [g("Amazon Virtual Private Cloud", "2.25")],
+        }
+        return {"ResultsByTime": [dec]}
+
+    client = cast("CostExplorerClient", SimpleNamespace(get_cost_and_usage=get_cost_and_usage))
+    r = s.spend_report(client, dt.date(2026, 11, 1), dt.date(2026, 12, 19))
+    assert r["tagged"] == {"2026-11": {"EC2 - Other": 10.0}, "2026-12": {"EC2 - Other": 5.5}}
+    assert r["tagged_total_usd"] == 15.5
+    assert r["untagged_total_usd"] == 2.25
+    assert calls[0]["TimePeriod"] == {"Start": "2026-11-01", "End": "2026-12-20"}
+    untagged = [c for c in calls if "And" in c["Filter"]]
+    [services] = [
+        f["Dimensions"]["Values"] for f in untagged[0]["Filter"]["And"] if "Dimensions" in f
+    ]
+    assert set(services) == set(s.PROJECT_SERVICES)  # never the whole account
+
+
 # --- check ------------------------------------------------------------------------------
 
 

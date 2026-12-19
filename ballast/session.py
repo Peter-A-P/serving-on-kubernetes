@@ -30,7 +30,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Protocol
 
@@ -149,6 +149,78 @@ class CostExplorerSpend:
             Filter={"Tags": {"Key": TAG_KEY, "Values": [TAG_VALUE]}},
         )
         return sum(float(r["Total"]["UnblendedCost"]["Amount"]) for r in result["ResultsByTime"])
+
+
+# Services a session bills under. The spend report shows, for these alone, the cost the tag did
+# not reach (EKS's control plane and public IPv4 addresses are billed without resource tags),
+# and never any other service's: the account carries other projects.
+PROJECT_SERVICES = (
+    "Amazon Elastic Compute Cloud - Compute",
+    "EC2 - Other",
+    "Amazon Elastic Container Service for Kubernetes",
+    "Amazon Virtual Private Cloud",
+    "Amazon Simple Storage Service",
+    "Amazon EC2 Container Registry (ECR)",
+    "AWS Fault Injection Simulator",
+    "Amazon Simple Queue Service",
+    "AWS Key Management Service",
+    "AmazonCloudWatch",
+    "AWS Cost Explorer",
+)
+
+
+def spend_report(client: CostExplorerClient, start: dt.date, today: dt.date) -> dict[str, object]:
+    """What the project has cost from `start` to today, by month and service, from Cost
+    Explorer: the cost tagged `project=ballast`, and, for the services a session uses, the cost
+    left untagged (which may belong to other projects, so it is an upper bound on what the tag
+    missed). Read-only; Cost Explorer lags by up to a day."""
+    period = {"Start": start.isoformat(), "End": (today + dt.timedelta(days=1)).isoformat()}
+
+    def by_service(flt: Mapping[str, object]) -> dict[str, dict[str, float]]:
+        out: dict[str, dict[str, float]] = {}
+        token: str | None = None
+        while True:
+            kw: dict[str, object] = {
+                "TimePeriod": period,
+                "Granularity": "MONTHLY",
+                "Metrics": ["UnblendedCost", "NetUnblendedCost"],
+                "GroupBy": [{"Type": "DIMENSION", "Key": "SERVICE"}],
+                "Filter": flt,
+            }
+            if token:
+                kw["NextPageToken"] = token
+            page = client.get_cost_and_usage(**kw)  # type: ignore[arg-type]
+            for r in page["ResultsByTime"]:
+                month = r["TimePeriod"]["Start"][:7]
+                for g in r.get("Groups", []):
+                    usd = float(g["Metrics"]["NetUnblendedCost"]["Amount"])
+                    if abs(usd) >= 0.005:
+                        out.setdefault(month, {})[g["Keys"][0]] = round(usd, 2)
+            token = page.get("NextPageToken")
+            if not token:
+                return out
+
+    tag = {"Tags": {"Key": TAG_KEY, "Values": [TAG_VALUE]}}
+    untagged = {
+        "And": [
+            {"Tags": {"Key": TAG_KEY, "MatchOptions": ["ABSENT"]}},
+            {"Dimensions": {"Key": "SERVICE", "Values": list(PROJECT_SERVICES)}},
+        ]
+    }
+    tagged = by_service(tag)
+    loose = by_service(untagged)
+    total = round(sum(v for m in tagged.values() for v in m.values()), 2)
+    loose_total = round(sum(v for m in loose.values() for v in m.values()), 2)
+    return {
+        "from": start.isoformat(),
+        "to": today.isoformat(),
+        "metric": "NetUnblendedCost, US$, before tax",
+        "tagged": tagged,
+        "tagged_total_usd": total,
+        "untagged_in_project_services": loose,
+        "untagged_total_usd": loose_total,
+        "cap_usd": CAP_USD,
+    }
 
 
 def open_session(

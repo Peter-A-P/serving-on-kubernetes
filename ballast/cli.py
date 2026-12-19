@@ -271,6 +271,25 @@ def _github_output(**values: str) -> None:
                 fh.write(f"{k}={v}\n")
 
 
+@session_app.command("spend")
+def session_spend_cmd(
+    since: str = typer.Option("2026-11-01", help="First day counted, ISO date."),
+    out: Path | None = typer.Option(None, help="Also write the report here as JSON."),
+) -> None:
+    """What the project has cost so far, from Cost Explorer: tagged, and what the tag missed."""
+    import boto3
+
+    report = session_mod.spend_report(
+        boto3.client("ce", region_name="us-east-1"),
+        dt.date.fromisoformat(since),
+        dt.datetime.now(dt.UTC).date(),
+    )
+    text = json.dumps(report, indent=2)
+    if out is not None:
+        out.write_text(text + "\n", encoding="utf-8")
+    typer.echo(text)
+
+
 @session_app.command("open")
 def session_open_cmd(
     estimate_usd: float = typer.Option(..., help="What this session is expected to cost."),
