@@ -5,7 +5,7 @@ replaying a public production LLM traffic trace against small published fine-tun
 Kubernetes cluster that scales itself and on one machine left on, and measuring cost per
 correct answer, user latency, cold start, recovery from a spot reclaim, and whether answers
 change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
-[docs/architecture.md](docs/architecture.md). Status: plan only, nothing built (2026-11-07).
+[docs/architecture.md](docs/architecture.md). Status (2026-12-20): built; cold start, reclaim and configuration A measured, B, C and D next.
 
 ## Read first
 

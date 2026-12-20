@@ -1,0 +1,35 @@
+Copyright (c) 2026 Peter Parker. All rights reserved.
+
+This repository is published so that the results in README.md can be checked and
+the engineering behind them can be read. That is its whole purpose, and reading
+it is explicitly welcome.
+
+It is not open source. No licence is granted to use, copy, modify, merge,
+publish, distribute, sublicense or sell this software, or works derived from it,
+in whole or in part. The absence of a permissive licence here is deliberate
+rather than an oversight.
+
+Two things are permitted beyond reading. Reproducing the measurements, which is
+the point of publishing them: the per-run summaries are committed under results/,
+so `ballast report` regenerates every published table from disk without touching
+a cloud account, and the Terraform, Helm chart and workflows rebuild the cluster
+and rerun the replays in your own AWS account at your own cost. And the forking
+that GitHub's terms of service already extend to anyone who can see a public
+repository.
+
+If you want to use any of this for anything else, please ask first by opening an
+issue on this repository. The answer is likely to be yes.
+
+Some things in here are not mine to license at all.
+
+The arrival times come from Microsoft's Azure LLM inference traces
+(AzurePublicDataset), licensed under CC BY 4.0. The sealed and tuning windows
+under seal/ and tune/ are derived from them, and those terms, including
+attribution, govern them. See docs/data.md.
+
+The models served are fine-tunes published on Hugging Face under the licences on
+their model cards, which follow their base models' terms. Nothing here
+redistributes their weights.
+
+Third-party dependencies keep their own licences, which are recorded in
+pyproject.toml and resolved in uv.lock. Nothing above applies to them.

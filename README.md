@@ -114,3 +114,8 @@ to fit.
 
 The trace data is from Microsoft's AzurePublicDataset (Azure LLM inference traces), used under
 its CC BY 4.0 licence.
+
+## Licence
+
+All rights reserved, published to be read and checked; see [LICENSE](LICENSE) for what that
+permits and for the terms of the trace and the models, which are not mine to license.
