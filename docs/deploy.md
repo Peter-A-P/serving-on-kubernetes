@@ -79,16 +79,22 @@ terraform apply -var alert_email=YOU@EXAMPLE.COM
 Pass the same `-var` values as the first apply (and `create_github_oidc_provider=false` if it
 was needed), or the plan will want to change them too.
 
-## 2. GitHub repository variables
+## 2. GitHub repository secrets and variable
 
-In the repository's Settings, Secrets and variables, Actions, **Variables** (not secrets; none
-of these grants anything outside this repository's workflows):
+The repository is public, so its Actions logs are too. The three values that carry the AWS
+account ID are **secrets** (Settings, Secrets and variables, Actions), which GitHub masks in
+every log; none of them grants anything on its own, since the role trusts only this
+repository's `main` and its `aws` environment. Every `configure-aws-credentials` step also sets
+`mask-aws-account-id`, so the account ID is masked wherever an ARN prints it later in a job.
 
-| Variable | Value |
+| Secret | Value |
 |---|---|
 | `AWS_ROLE_ARN` | `role_arn` from the bootstrap |
 | `BALLAST_STATE_BUCKET` | `state_bucket` |
 | `BALLAST_RESULTS_BUCKET` | `results_bucket` |
+
+| Variable | Value |
+|---|---|
 | `AWS_REGION` | `us-east-1` |
 
 And an **environment** named `aws` (Settings, Environments). The role trusts workflows on
@@ -136,7 +142,7 @@ Actions, `session`, Run workflow:
   the lock only if nothing hourly is left, and otherwise fails, keeps the lock, and leaves
   the leftovers to the watchdog on expiry.
 
-The **watchdog** (`watchdog.yml`) runs at 17 minutes past every hour once `AWS_ROLE_ARN` is
+The **watchdog** (`watchdog.yml`) runs at 17 minutes past every hour once `AWS_REGION` is
 set. With no live lock it deletes every hourly resource tagged to the project (or carrying the
 cluster tags Kubernetes and Karpenter add) through the AWS APIs, and sweeps idle interfaces.
 GitHub runs scheduled workflows late or skips them when busy (on 2026-12-05 the hourly run

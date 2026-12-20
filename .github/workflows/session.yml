@@ -37,8 +37,8 @@ permissions:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION }}
-  BALLAST_STATE_BUCKET: ${{ vars.BALLAST_STATE_BUCKET }}
-  BALLAST_RESULTS_BUCKET: ${{ vars.BALLAST_RESULTS_BUCKET }}
+  BALLAST_STATE_BUCKET: ${{ secrets.BALLAST_STATE_BUCKET }}
+  BALLAST_RESULTS_BUCKET: ${{ secrets.BALLAST_RESULTS_BUCKET }}
   TF_IN_AUTOMATION: "1"
 
 jobs:
@@ -62,7 +62,8 @@ jobs:
       - run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
           aws-region: ${{ vars.AWS_REGION }}
           role-duration-seconds: 7200
       - uses: hashicorp/setup-terraform@v3
@@ -189,7 +190,8 @@ jobs:
       - run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
           aws-region: ${{ vars.AWS_REGION }}
           role-duration-seconds: 3600
       - uses: hashicorp/setup-terraform@v3

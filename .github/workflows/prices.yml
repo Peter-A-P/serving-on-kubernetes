@@ -30,7 +30,8 @@ jobs:
       - run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
           aws-region: ${{ vars.AWS_REGION }}
       - run: uv run ballast cost prices --since "$SINCE" --out "prices/$(date -u +%F).json"
       - uses: actions/upload-artifact@v4

@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   report:
-    if: vars.AWS_ROLE_ARN != ''
+    if: vars.AWS_REGION != ''
     runs-on: ubuntu-latest
     environment: aws
     timeout-minutes: 10
@@ -30,7 +30,8 @@ jobs:
       - run: uv sync --frozen --no-dev
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
           aws-region: ${{ vars.AWS_REGION }}
       - name: Spend
         env:
