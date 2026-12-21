@@ -169,8 +169,10 @@ jobs:
               */1) ok=0; break ;;
             esac
             # A Job that has not started after ten minutes will not start: say why and stop,
-            # rather than wait out the deadline (the first session waited 25 minutes).
-            if [ "$i" -ge 60 ] && [ -z "$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.ready}' | tr -d 0)" ]; then
+            # rather than wait out the deadline (the first session waited 25 minutes). Asked
+            # once, at ten minutes: asked on every pass, it also fired in the seconds between a
+            # finished replay's container exiting and the Job counting it as succeeded.
+            if [ "$i" -eq 60 ] &&[ -z "$(kubectl -n ballast get job "$JOB" -o jsonpath='{.status.ready}' | tr -d 0)" ]; then
               ok=0; break
             fi
             sleep 10
