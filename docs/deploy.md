@@ -218,6 +218,25 @@ uv run ballast report
 `results/closed/<run>.json` (`ballast/answers.py`, no prices needed); `report` fills the
 README.
 
+### Driving a whole session from the laptop
+
+`tools/drive_session.sh` opens a session, runs a list of replays in order and always closes,
+touching only `gh` (AWS stays in Actions). Each line of `PLAN` is
+`CONF WINDOW VALUES INSTALL P [MODE CONC]`; it skips any replay the lock could not cover (an
+hour and a quarter each, with its install, inside the session's hours less 20 minutes).
+`tools/awake.ps1` keeps Windows from sleeping while it runs: a laptop that slept for seven
+hours in session 5 let the lock expire with the cluster up. Example, the A reruns:
+
+```
+ESTIMATE=4 HOURS=3 OPEN_VALUES=values-eks-a.yaml PURPOSE="Measured: break-even, A at p 0.01 and 0.003 on the busiest" \
+PLAN="A busiest values-eks-a.yaml false 0.01
+A busiest values-eks-a.yaml false 0.003" \
+powershell -File tools/awake.ps1 tools/drive_session.sh > s7.log 2>&1
+```
+
+Look for `CLOSE FAILED` in the log; if it appears, run the watchdog by hand and close again
+before anything else.
+
 On k3d, for development:
 
 ```

@@ -16,7 +16,7 @@ one well-sized GPU machine left on.
 
 ## Result
 
-The cold-start and reclaim tables are measured, and the headline is being filled one configuration at a time (A so far); the same-answers table is not yet. The plan was written before the
+The cold-start, reclaim, headline and same-answers tables are measured. The break-even curve still lacks configuration A at p 0.01 and 0.003, and the 03 gate column, the engine table and the scorer table are not yet filled. The plan was written before the
 first line of code ([PLAN.md](PLAN.md)); these are the tables the build fills, by
 `ballast report`.
 

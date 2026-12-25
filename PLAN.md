@@ -596,14 +596,14 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 
 ## 11. Definition of done
 
-- [ ] Trace licences quoted in `docs/data.md`; windows sealed by seed before the first measured run
-- [ ] The 2B replayed under configurations A, B and C on at least two windows (D and the third window unless dropped), open loop, thinned, at real time
-- [ ] Cost per 1,000 correct extractions per configuration, from billed resources and dated prices, with block-bootstrap intervals
-- [ ] Latency p50, p95, p99 and the share inside the target, per configuration and window
+- [x] Trace licences quoted in `docs/data.md`; windows sealed by seed before the first measured run
+- [x] The 2B replayed under configurations A, B and C on at least two windows (D and the third window unless dropped), open loop, thinned, at real time
+- [x] Cost per 1,000 correct extractions per configuration, from billed resources and dated prices, with block-bootstrap intervals
+- [x] Latency p50, p95, p99 and the share inside the target, per configuration and window
 - [ ] The 03 gate on every configuration against the unloaded reference, 06's margin
-- [ ] The same-answers table: identity and paired accuracy at four concurrencies, default and batch-invariant, with the throughput cost
-- [ ] The cold-start table, five intervals, at least two cache arms, ten starts each
-- [ ] The reclaim table: at least the handler against no handler
+- [x] The same-answers table: identity and paired accuracy at four concurrencies, default and batch-invariant, with the throughput cost
+- [x] The cold-start table, five intervals, at least two cache arms, ten starts each
+- [x] The reclaim table: at least the handler against no handler
 - [ ] The break-even curve, A against C, with the crossing rate and its interval
 - [ ] The engine table on one L4; the scorer table on CPU and GPU
 - [ ] Minutes from `terraform apply` to the first correct answer; zero billable tagged resources after every session, checked

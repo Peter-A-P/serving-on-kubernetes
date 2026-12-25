@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Drive one measured session from the laptop through gh (AWS only from Actions):
+# open with $OPEN_VALUES, run each "CONF WINDOW VALUES INSTALL P [MODE CONC]" line from $PLAN in order,
+# and always close. Logs to stdout.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+R=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+log() { echo "$(date -u +%H:%M:%S) $*"; }
+dispatch() { # workflow, args...
+  local wf=$1; shift
+  local out; out=$(gh workflow run "$wf" -R "$R" "$@" 2>&1)
+  local id; id=$(grep -oE 'runs/[0-9]+' <<<"$out" | head -1 | cut -d/ -f2)
+  if [ -z "$id" ]; then
+    sleep 8
+    id=$(gh run list -R "$R" --workflow "$wf" --limit 1 --json databaseId -q '.[0].databaseId')
+  fi
+  echo "$id"
+}
+watch() { # run id -> exit status of the run
+  local id=$1 st
+  while true; do
+    st=$(gh run view "$id" -R "$R" --json status,conclusion -q '.status+" "+.conclusion' 2>/dev/null) || { sleep 60; continue; }
+    case "$st" in completed*) break ;; esac
+    sleep 60
+  done
+  log "run $id: $st"
+  [ "$st" = "completed success" ]
+}
+close() {
+  log "closing"
+  local id; id=$(dispatch session.yml -f action=close)
+  log "close run $id"
+  watch "$id" || log "CLOSE FAILED: run $id"
+}
+opened=$(date +%s)
+id=${OPEN_RUN:-}
+[ -n "$id" ] || id=$(dispatch session.yml -f action=open -f estimate_usd="$ESTIMATE" -f purpose="$PURPOSE" -f hours="$HOURS" -f values="$OPEN_VALUES")
+log "open run $id"
+if ! watch "$id"; then log "open failed; the open undoes itself"; exit 1; fi
+trap close EXIT
+while read -r conf window values install p mode conc; do
+  [ -z "$conf" ] && continue
+  # Never start a replay the lock cannot cover (an hour and a quarter with its install).
+  if [ $(( $(date +%s) - opened + 4800 )) -gt $(( HOURS * 3600 - 1200 )) ]; then
+    log "not starting $conf $window p $p: the lock would expire"; continue
+  fi
+  id=$(dispatch replay.yml -f configuration="$conf" -f window="$window" -f p="$p" \
+    -f environment=measured -f values="$values" -f install="$install" \
+    -f mode="${mode:-open}" -f concurrency="${conc:-1}")
+  log "replay $conf $window ($values, install $install, p $p, ${mode:-open} c${conc:-1}): run $id"
+  watch "$id" || log "replay $conf $window FAILED"
+done <<< "$PLAN"
