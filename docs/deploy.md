@@ -187,7 +187,15 @@ A measured replay of a configuration: `values` is `values-eks-a.yaml`, `-b`, `-c
 (PLAN.md 2.6), and `install` upgrades the chart to it first, so the four share one session.
 The replay then waits for the configuration's starting state: the fixed replicas ready (A,
 B), the scaler's floor of one ready (C), or no replica and no GPU node left (D, after KEDA's
-five-minute cooldown and Karpenter's minute). Through the whole job, `deploy/eks/ledger.sh`
+five-minute cooldown and Karpenter's minute). Every replay first checks that the server's
+rollout has finished and refuses otherwise.
+
+That check exists because of one run that is not reported. In session 5b on 2026-12-25 the
+install to A timed out after 30 minutes: Karpenter took about 25 minutes to buy an on-demand
+g6.xlarge, and C's spot pod kept serving until the A pod was ready. The next replay, A on the
+busiest at p 0.003 (run 51788337333), started anyway and spent its first half hour on C's spot
+pod. Its node ledger shows it. It measured neither configuration, so `extract` was never run
+on it. It is rerun in a later session. Through the whole job, `deploy/eks/ledger.sh`
 writes every node and server pod every 15 seconds to `nodes.jsonl`, kept beside the run's
 records; the cost of the window is read from it, not estimated.
 

@@ -135,6 +135,14 @@ jobs:
       - name: Render and start the Job
         id: job
         run: |
+          # Only against a finished install: on 2026-12-25 an install to A timed out while
+          # its on-demand node was not yet bought, and the next replay ran its first half
+          # hour on the previous configuration's spot pod. A rollout still in progress (new
+          # pods not ready, or old ones still serving) refuses the replay.
+          if ! kubectl -n ballast rollout status deploy/ballast-server --timeout=30s; then
+            echo "the server's rollout has not finished; not replaying against a mixed configuration" >&2
+            exit 1
+          fi
           image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.spec.template.spec.containers[0].image}')
           replay_image=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
           run="${CONFIGURATION,,}-${WINDOW}-${GITHUB_RUN_ID}"
