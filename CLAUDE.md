@@ -39,8 +39,10 @@ starts with the whole picture.
 
 1. A on the busiest at p 0.01 and p 0.003, both with `install false` in one session opened on
    `values-eks-a.yaml` (estimate US$4; the command is in docs/deploy.md section 6, "Driving a
-   whole session"). Both earlier attempts failed because Karpenter took about 25 minutes to
-   buy an on-demand g6.xlarge during an install; opening the session on A avoids the install.
+   whole session"). EC2 has been short of on-demand g6.xlarge: four attempts have failed on it,
+   the last two on 2026-12-25 evening (runs 51842349638 and 51850599293, both undone clean, no
+   replay run). Since then the open waits 50 minutes and the cluster has subnets in five zones,
+   not three; neither change has been through a session yet.
    Run 51788337333 is mixed C and A and is never extracted.
 2. The break-even curve: the code is in (`ballast/breakeven.py`, README section `breakeven`) and
    fills itself once item 1's two runs are extracted and `ballast report` is run. At p 0.03 C

@@ -58,7 +58,9 @@ server:
   # Seconds a new replica may take to become ready before Kubernetes marks the rollout failed.
   # Kubernetes' default, 600, is shorter than a GPU cold start (node, 8.7 GB image, weights,
   # load): the first GPU session failed on it at exactly ten minutes (2026-12-03).
-  progressDeadlineSeconds: 1800
+  # 3000 matches the 50 minutes deploy/eks/up.sh waits: at 1800 this limit ended the open first,
+  # while EC2 was still refusing a g6.xlarge (run 51850599293, 2026-12-25).
+  progressDeadlineSeconds: 3000
 
 # The scaler (configurations C and D). Its numbers are frozen in seal/scaler.json before the
 # first measured replay; tests/test_chart.py fails if these differ from the sealed ones.

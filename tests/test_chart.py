@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -76,3 +77,13 @@ def test_a_sealed_file_changed_without_the_plan_is_caught() -> None:
         ("d4", ["ballast/cli.py"]),
     ]
     assert scaler.unamended(commits) == ["b2", "c3"]
+
+
+def test_the_rollout_limit_is_not_shorter_than_the_wait_to_open() -> None:
+    """The shorter of the two ends a session's open. On 2026-12-25 the chart's 30 minutes cut
+    off a 50-minute wait while EC2 was still refusing a GPU machine."""
+    up = Path("deploy/eks/up.sh").read_text(encoding="utf-8")
+    waits = re.findall(r"--wait --timeout (\d+)m", up)
+    assert len(waits) == 1
+    values = yaml.safe_load(scaler.VALUES.read_text(encoding="utf-8"))
+    assert values["server"]["progressDeadlineSeconds"] >= int(waits[0]) * 60

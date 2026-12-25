@@ -40,6 +40,8 @@ provider "aws" {
 
 data "aws_availability_zones" "available" {
   state = "available"
+  # The zones EKS refuses for a control plane's subnets, by ID (names differ by account).
+  exclude_zone_ids = ["use1-az3", "cac1-az3"]
   filter {
     name   = "opt-in-status"
     values = ["opt-in-not-required"]
@@ -48,7 +50,7 @@ data "aws_availability_zones" "available" {
 
 locals {
   name = var.cluster_name
-  azs  = slice(data.aws_availability_zones.available.names, 0, 3)
+  azs  = slice(data.aws_availability_zones.available.names, 0, min(5, length(data.aws_availability_zones.available.names)))
   # Karpenter finds the subnets and the node security group by this tag.
   discovery = { "karpenter.sh/discovery" = local.name }
 }
@@ -61,8 +63,11 @@ module "vpc" {
   name = local.name
   cidr = "10.42.0.0/16"
   azs  = local.azs
-  # Three public /20s: room for the pod addresses the VPC CNI hands out, no private subnets.
-  public_subnets          = ["10.42.0.0/20", "10.42.16.0/20", "10.42.32.0/20"]
+  # One public /20 a zone: room for the pod addresses the VPC CNI hands out, no private subnets.
+  # Every zone EKS allows, up to five, because Karpenter can buy a GPU only where there is a
+  # subnet: on 2026-12-25 zones a, b and c refused a g6.xlarge for half an hour, and d and f,
+  # which also offer it (prices/), were never asked.
+  public_subnets          = [for i in range(length(local.azs)) : cidrsubnet("10.42.0.0/16", 4, i)]
   map_public_ip_on_launch = true
   enable_nat_gateway      = false
   enable_vpn_gateway      = false

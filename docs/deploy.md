@@ -250,8 +250,14 @@ powershell -File tools/awake.ps1 tools/drive_session.sh > s7.log 2>&1
 The first try at this session, on 2026-12-25 (open run 51842349638), ran no replay. EC2 refused an
 on-demand g6.xlarge eight times in three zones over 26 minutes, and the node it then sold was still
 pulling the server's image when the install's 30-minute wait ran out. The open undid itself and
-the teardown check was clean. The wait is now 50 minutes, and the lock five hours to cover it;
-a lock costs nothing, since the driver closes when the replays end.
+the teardown check was clean. The wait was raised to 50 minutes and the lock to five hours (a lock
+costs nothing, since the driver closes when the replays end).
+
+The second try the same evening (open run 51850599293) also ran no replay. EC2 refused nine times
+and sold nothing, and the open still gave up at 30 minutes, because the chart's own
+`progressDeadlineSeconds` was 1800. It is now 3000, and a test holds it to the install's wait.
+Both tries could ask only zones a, b and c, where the cluster had subnets. It now has one in every
+zone EKS allows, up to five, which adds d and f in us-east-1.
 
 Look for `CLOSE FAILED` in the log; if it appears, run the watchdog by hand and close again
 before anything else.
