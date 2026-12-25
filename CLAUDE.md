@@ -45,8 +45,9 @@ starts with the whole picture.
 2. The break-even curve: the code is in (`ballast/breakeven.py`, README section `breakeven`) and
    fills itself once item 1's two runs are extracted and `ballast report` is run. At p 0.03 C
    costs 2.85 times A per correct answer, so expect "no crossing in the range run".
-3. The 03 gate on every configuration against the unloaded reference (the headline's "Gate
-   vs unloaded" column is empty).
+3. The 03 gate is done for every row there is (`ballast/gate.py`, `results/gate/`): A, B and C
+   pass on every window, D is rejected on all three for its failed requests. After item 1's runs
+   are extracted, run `tools/gate.sh` again (docs/deploy.md section 6); a test fails until then.
 4. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
    on CPU against Triton FIL), per PLAN.md; `docs/engines.md`.
 5. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
@@ -59,7 +60,8 @@ Actions, `spend`.
 (docs/deploy.md section 6). After it closes: confirm the close log says `"verdict": "clean"`;
 `gh run download <replay run> -D runs/<id>`; for open-loop runs, Actions `prices` for the day
 and `uv run ballast extract <run dir>... --prices prices/<date>.json`; closed runs need no
-prices; then `uv run ballast report`, commit results and README together, push.
+prices; then `tools/gate.sh` (new replays only) and `uv run ballast report`,
+commit results and README together, push.
 
 **Incidents worth knowing** (each fixed in code):
 

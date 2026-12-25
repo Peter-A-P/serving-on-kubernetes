@@ -662,6 +662,20 @@ def extract_cmd(
         )
 
 
+@app.command("gate-export")
+def gate_export(
+    out: Path = typer.Option(..., help="Where to write the spec and the side files"),
+    results: Path = typer.Option(Path("results"), help="The committed records"),
+) -> None:
+    """Write what the 03 gate reads: its spec, the unloaded reference and a file per row
+    (ballast/gate.py; tools/gate.sh runs the gate over them)."""
+    from ballast import answers, gate, headline
+
+    closed = answers.read_all(results / "closed")
+    for path in gate.export(out, closed, headline.read_all(results / "replays")):
+        typer.echo(path.name)
+
+
 @app.command("report")
 def report_cmd(
     readme: Path = typer.Option(Path("README.md"), help="The README to fill"),
@@ -687,7 +701,14 @@ def report_cmd(
         from ballast import breakeven, headline
 
         measured = headline.read_all(replays)
-        text = report.fill(text, "headline", headline.table(measured))
+        decided = {}
+        if any((results / "closed").glob("*.json")):
+            from ballast import answers, gate
+
+            unloaded = answers.read_all(results / "closed")
+            ledger = gate.read_ledger(results / "gate" / "ledger.jsonl")
+            decided = gate.cells(unloaded, measured, ledger)
+        text = report.fill(text, "headline", headline.table(measured, gates=decided))
         typer.echo(f"headline: {replays}")
         text = report.fill(text, "breakeven", breakeven.table(measured))
         typer.echo(f"breakeven: {replays}")

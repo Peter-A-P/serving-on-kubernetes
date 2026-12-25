@@ -218,6 +218,19 @@ uv run ballast report
 `results/closed/<run>.json` (`ballast/answers.py`, no prices needed); `report` fills the
 README.
 
+A new or repeated replay changes what the release gate is asked, so its headline row goes blank,
+and a test fails, until the gate has decided again. With a checkout of
+[ai-release-gate](https://github.com/Peter-A-P/ai-release-gate) at `v0.1.0`, after
+`uv sync --frozen --extra gate` in it:
+
+```
+bash tools/gate.sh <that checkout>
+uv run ballast report
+```
+
+It writes `results/gate/ledger.jsonl`, one decision a row, each naming the files it was made on
+by their hash; `uv run ballast gate-export --out <dir>` rebuilds those files from the records.
+
 ### Driving a whole session from the laptop
 
 `tools/drive_session.sh` opens a session, runs a list of replays in order and always closes,

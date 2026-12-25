@@ -133,6 +133,15 @@ over the same filings, with 06's one-point margin on the lower bound: a configur
 saves money and loses more than a point is reported as rejected, with what it saved and what
 it lost.
 
+Amended 2026-12-25, when the gate was first run (`ballast/gate.py`). "06's one-point margin" ran
+two of 06's rules together: its gate allows three points on each of the fifteen fields (one
+point would need 3,559 items by the gate's own power screen; there are 705 filings), and its
+one point is on mean field accuracy, the rule a format ships by. A row must now clear both, so
+nothing is loosened. The gate pairs one outcome per filing, and a replay asks about a filing up
+to dozens of times, so one request per filing is drawn by seed: counting them all would treat
+repeats as independent, and a majority would hide failures. The one-point rule reads every
+request. The gate is 03's v0.1.0, run from its own checkout (`tools/gate.sh`).
+
 ### 2.5 Same answers, literally
 
 At temperature 0 a model is expected to say the same thing twice. Under load it may not: a
@@ -607,7 +616,7 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 - [x] The 2B replayed under configurations A, B and C on at least two windows (D and the third window unless dropped), open loop, thinned, at real time
 - [x] Cost per 1,000 correct extractions per configuration, from billed resources and dated prices, with block-bootstrap intervals
 - [x] Latency p50, p95, p99 and the share inside the target, per configuration and window
-- [ ] The 03 gate on every configuration against the unloaded reference, 06's margin
+- [x] The 03 gate on every configuration against the unloaded reference, 06's margin
 - [x] The same-answers table: identity and paired accuracy at four concurrencies, default and batch-invariant, with the throughput cost
 - [x] The cold-start table, five intervals, at least two cache arms, ten starts each
 - [x] The reclaim table: at least the handler against no handler
