@@ -46,6 +46,12 @@
     },
     {
       "instance_type": "g6.2xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-25T11:00:00Z",
+      "usd_per_hour": 0.7703
+    },
+    {
+      "instance_type": "g6.2xlarge",
       "zone": "us-east-1c",
       "at": "2026-12-24T17:00:00Z",
       "usd_per_hour": 0.8016
@@ -55,6 +61,12 @@
       "zone": "us-east-1c",
       "at": "2026-12-25T02:00:00Z",
       "usd_per_hour": 0.8021
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-25T11:00:00Z",
+      "usd_per_hour": 0.8018
     },
     {
       "instance_type": "g6.2xlarge",
@@ -85,6 +97,12 @@
       "zone": "us-east-1f",
       "at": "2026-12-25T06:00:00Z",
       "usd_per_hour": 0.6334
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1f",
+      "at": "2026-12-25T12:00:00Z",
+      "usd_per_hour": 0.6293
     },
     {
       "instance_type": "g6.xlarge",
@@ -118,6 +136,12 @@
     },
     {
       "instance_type": "g6.xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-25T14:00:00Z",
+      "usd_per_hour": 0.691
+    },
+    {
+      "instance_type": "g6.xlarge",
       "zone": "us-east-1c",
       "at": "2026-12-24T20:00:00Z",
       "usd_per_hour": 0.6772
@@ -130,6 +154,12 @@
     },
     {
       "instance_type": "g6.xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-25T13:00:00Z",
+      "usd_per_hour": 0.6694
+    },
+    {
+      "instance_type": "g6.xlarge",
       "zone": "us-east-1d",
       "at": "2026-12-24T22:00:00Z",
       "usd_per_hour": 0.6769
@@ -138,6 +168,12 @@
       "instance_type": "g6.xlarge",
       "zone": "us-east-1d",
       "at": "2026-12-25T07:00:00Z",
+      "usd_per_hour": 0.6773
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1d",
+      "at": "2026-12-25T12:00:00Z",
       "usd_per_hour": 0.6773
     },
     {
