@@ -93,11 +93,13 @@ diagnose() {
   echo "::endgroup::"
 }
 
+# 50 minutes: on 2026-12-25 EC2 refused an on-demand g6.xlarge for 26 minutes in every zone, and
+# the node it then sold was still pulling the 8.7 GB image when a 30-minute wait ran out.
 if ! helm upgrade --install ballast "$ROOT/deploy/helm/ballast" \
   --namespace "$NS" --create-namespace \
   -f "$ROOT/deploy/helm/ballast/$VALUES" \
   --set server.image="$SERVER_IMAGE" --set replay.image="$IMAGE" \
-  --wait --timeout 30m; then
+  --wait --timeout 50m; then
   diagnose
   exit 1
 fi

@@ -50,10 +50,10 @@ jobs:
       id-token: write
       contents: read
       actions: write
-    # Room for the worst case: terraform (15 min), a GPU rollout's 30-minute wait, then the
-    # undo (20 min). A job that hits this limit is cancelled, and a cancelled job skips the
-    # undo, leaving the cluster to the watchdog at lock expiry.
-    timeout-minutes: 100
+    # Room for the worst case: terraform (15 min), a GPU rollout's 50-minute wait, then the
+    # undo (20 min), inside the role's two hours. A job that hits this limit is cancelled, and
+    # a cancelled job skips the undo, leaving the cluster to the watchdog at lock expiry.
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

@@ -241,11 +241,17 @@ hour and a quarter each, with its install, inside the session's hours less 20 mi
 hours in session 5 let the lock expire with the cluster up. Example, the A reruns:
 
 ```
-ESTIMATE=4 HOURS=4 OPEN_VALUES=values-eks-a.yaml PURPOSE="Measured: break-even, A at p 0.01 and 0.003 on the busiest" \
+ESTIMATE=4 HOURS=5 OPEN_VALUES=values-eks-a.yaml PURPOSE="Measured: break-even, A at p 0.01 and 0.003 on the busiest" \
 PLAN="A busiest values-eks-a.yaml false 0.01
 A busiest values-eks-a.yaml false 0.003" \
 powershell -File tools/awake.ps1 tools/drive_session.sh > s7.log 2>&1
 ```
+
+The first try at this session, on 2026-12-25 (open run 51842349638), ran no replay. EC2 refused an
+on-demand g6.xlarge eight times in three zones over 26 minutes, and the node it then sold was still
+pulling the server's image when the install's 30-minute wait ran out. The open undid itself and
+the teardown check was clean. The wait is now 50 minutes, and the lock five hours to cover it;
+a lock costs nothing, since the driver closes when the replays end.
 
 Look for `CLOSE FAILED` in the log; if it appears, run the watchdog by hand and close again
 before anything else.
@@ -288,7 +294,7 @@ the session is about US$4). The open:
   Karpenter launches the g6.xlarge for it. The weights come from the Hugging Face hub, the
   cold-start arm a tutorial would use; the other three arms (PLAN.md 2.8) come later.
 
-The chart install waits up to 30 minutes for the replica to be ready: a node, an 8.7 GB image
+The chart install waits up to 50 minutes for the replica to be ready: a node, an 8.7 GB image
 and about 10 GB of weights. The replay then runs as in section 6, with the same values file.
 
 ## 9. A cold-start session
