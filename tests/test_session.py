@@ -315,6 +315,29 @@ def test_watchdog_reaps_after_the_lock_expires(aws: list[s.Clients]) -> None:
     assert len(running) == 1
 
 
+def test_reap_terminates_instances_while_the_cluster_still_refuses(
+    aws: list[s.Clients], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from botocore.exceptions import ClientError
+
+    def refuse(**_: Any) -> None:
+        err = {"Error": {"Code": "ResourceInUseException", "Message": "node groups attached"}}
+        raise ClientError(cast(Any, err), "DeleteCluster")
+
+    c = aws[0]
+    monkeypatch.setattr(c.eks, "list_nodegroups", lambda **_: {"nodegroups": []})
+    monkeypatch.setattr(c.eks, "delete_cluster", refuse)
+    iid = _instance(c, OURS)
+    leftovers = [
+        s.Leftover("hourly", "eks:cluster", c.region, "ballast"),
+        s.Leftover("hourly", "ec2:instance", c.region, iid),
+    ]
+    done = s.reap(aws, leftovers)
+    assert [x.id for x in done] == [iid]
+    state = c.ec2.describe_instances(InstanceIds=[iid])["Reservations"][0]["Instances"][0]
+    assert state["State"]["Name"] in {"shutting-down", "terminated"}
+
+
 def test_watchdog_reaps_with_no_lock_at_all(aws: list[s.Clients]) -> None:
     _instance(aws[0], OURS)
     result = s.watchdog(store(aws), aws, now=NOW)

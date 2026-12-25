@@ -492,7 +492,16 @@ def reap(regions: Sequence[Clients], leftovers: Iterable[Leftover]) -> list[Left
             if service == "eks:cluster":
                 for ng in c.eks.list_nodegroups(clusterName=x.id).get("nodegroups", []):
                     c.eks.delete_nodegroup(clusterName=x.id, nodegroupName=ng)
-                c.eks.delete_cluster(name=x.id)
+                try:
+                    c.eks.delete_cluster(name=x.id)
+                except ClientError as exc:
+                    # Node groups delete asynchronously, so the cluster refuses while they go.
+                    # The next run deletes it; this one goes on to terminate the instances,
+                    # which are what bill. On 2026-12-25 raising here left a whole cluster up
+                    # for three hours after its lock expired.
+                    if exc.response.get("Error", {}).get("Code") != "ResourceInUseException":
+                        raise
+                    continue
             elif service == "ec2:instance":
                 c.ec2.terminate_instances(InstanceIds=[x.id])
             elif service == "elb:loadbalancer":
