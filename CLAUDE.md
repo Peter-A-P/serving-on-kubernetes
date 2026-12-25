@@ -42,8 +42,9 @@ starts with the whole picture.
    whole session"). Both earlier attempts failed because Karpenter took about 25 minutes to
    buy an on-demand g6.xlarge during an install; opening the session on A avoids the install.
    Run 51788337333 is mixed C and A and is never extracted.
-2. The break-even curve: no code yet. A report section that fits cost per 1,000 correct
-   against arrival rate for A and C and finds the crossing with its interval (PLAN.md section 1, the break-even row).
+2. The break-even curve: the code is in (`ballast/breakeven.py`, README section `breakeven`) and
+   fills itself once item 1's two runs are extracted and `ballast report` is run. At p 0.03 C
+   costs 2.85 times A per correct answer, so expect "no crossing in the range run".
 3. The 03 gate on every configuration against the unloaded reference (the headline's "Gate
    vs unloaded" column is empty).
 4. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime

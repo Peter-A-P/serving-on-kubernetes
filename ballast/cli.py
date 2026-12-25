@@ -684,10 +684,13 @@ def report_cmd(
         typer.echo(f"reclaim: {reclaims}")
     replays = results / "replays"
     if any(replays.glob("*.json")):
-        from ballast import headline
+        from ballast import breakeven, headline
 
-        text = report.fill(text, "headline", headline.table(headline.read_all(replays)))
+        measured = headline.read_all(replays)
+        text = report.fill(text, "headline", headline.table(measured))
         typer.echo(f"headline: {replays}")
+        text = report.fill(text, "breakeven", breakeven.table(measured))
+        typer.echo(f"breakeven: {replays}")
     closed = results / "closed"
     if any(closed.glob("*.json")):
         from ballast import answers, headline

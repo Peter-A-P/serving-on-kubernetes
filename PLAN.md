@@ -592,6 +592,13 @@ reproduces every number from an empty AWS account with the quotas named.
    the gate's margin, so the default is what ships and the README says what that means for
    anyone who needs the same answer twice.
 
+Amended 2026-12-25, **how the crossing in 1 is read** (`ballast/breakeven.py`), written before A
+has run at p 0.01 and 0.003: the ratio of C's cost per 1,000 correct to A's, on the busiest
+hour, joined by straight lines on log-log axes between the levels run; the crossing is the rate
+above which C stays the cheaper up to the highest level. It is never extrapolated: if A is the
+cheaper at the highest level, the result is that there is no crossing in the range run. The
+interval is a paired block bootstrap, one draw of five-minute windows for both configurations.
+
 Whichever produces the clearest evidence becomes `docs/rejected.md`.
 
 ## 11. Definition of done
