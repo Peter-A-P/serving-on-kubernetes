@@ -241,7 +241,7 @@ hour and a quarter each, with its install, inside the session's hours less 20 mi
 hours in session 5 let the lock expire with the cluster up. Example, the A reruns:
 
 ```
-ESTIMATE=4 HOURS=3 OPEN_VALUES=values-eks-a.yaml PURPOSE="Measured: break-even, A at p 0.01 and 0.003 on the busiest" \
+ESTIMATE=4 HOURS=4 OPEN_VALUES=values-eks-a.yaml PURPOSE="Measured: break-even, A at p 0.01 and 0.003 on the busiest" \
 PLAN="A busiest values-eks-a.yaml false 0.01
 A busiest values-eks-a.yaml false 0.003" \
 powershell -File tools/awake.ps1 tools/drive_session.sh > s7.log 2>&1
