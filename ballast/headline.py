@@ -65,13 +65,22 @@ def extract(run: Path, prices: cost.Prices, items: Sequence[SplitItem]) -> dict[
     ledger = run / "nodes.jsonl"
     if not ledger.is_file():
         ledger = run.parent / "nodes.jsonl"
-    nodes = cost.spans(cost.read_ledger(ledger))
+    samples = cost.read_ledger(ledger)
+    end = start + dt.timedelta(seconds=WINDOW_S)
+    nodes = cost.spans(samples)
+    if header["configuration"] == "A":
+        # One machine left on pays for that machine, not for ones another configuration's
+        # replay left idle in the same session (PLAN.md 2.6).
+        held = cost.serving(samples, start=start, end=end)
+        if not held:
+            raise ValueError(f"{run.name}: no node in the ledger held a ready server")
+        nodes = [n for n in nodes if n.name in held]
     billed = cost.billed(
         nodes,
         prices,
         configuration=header["configuration"],
         start=start,
-        end=start + dt.timedelta(seconds=WINDOW_S),
+        end=end,
     )
     gpu = sorted({n.instance_type for n in nodes if n.pool == cost.GPU_POOL})
     return {

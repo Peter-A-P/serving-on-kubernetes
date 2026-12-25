@@ -25,7 +25,7 @@ first line of code ([PLAN.md](PLAN.md)); these are the tables the build fills, b
 
 | Configuration | Trace window | p | Runs | Requests | Failed | Cost of the hour (US$) | Cost per 1,000 correct (US$) | Correct | p50 (s) | p95 (s) | p99 (s) | Inside target | Gate vs unloaded |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A, one machine left on | busiest | 0.03 | 2 | 17,948 | 5 | 0.82, 0.95 | 0.15 [0.15, 0.15] | 66.1 [65.5, 66.8]% | 7.7 [7.5, 7.9] | 10.9 [10.2, 11.8] | 13.4 [11.5, 14.8] | 1 [1, 1]% | |
+| A, one machine left on | busiest | 0.03 | 2 | 17,948 | 5 | 0.82, 0.82 | 0.14 [0.14, 0.14] | 66.1 [65.5, 66.8]% | 7.7 [7.5, 7.9] | 10.9 [10.2, 11.8] | 13.4 [11.5, 14.8] | 1 [1, 1]% | |
 | B, three fixed replicas | busiest | 0.03 | 1 | 8,974 | 0 | 2.67 | 0.45 [0.43, 0.46] | 66.3 [65.4, 67.2]% | 5.3 [5.2, 5.4] | 6.5 [6.3, 6.7] | 7.1 [6.9, 7.5] | 28 [24, 32]% | |
 | C, replicas and nodes scaled on the queue | busiest | 0.03 | 2 | 17,948 | 11 | 2.43, 2.25 | 0.39 [0.39, 0.40] | 66.1 [65.5, 66.8]% | 6.3 [5.9, 6.9] | 9.9 [9.0, 10.9] | 12.2 [10.7, 14.1] | 11 [7, 15]% | |
 | D, C with scale-to-zero | busiest | 0.03 | 1 | 8,974 | 1,577 | 2.12 | 0.43 [0.36, 0.62] | 54.4 [38.5, 65.6]% | 6.2 [5.5, 11.2] | inf [9.8, inf] | inf [11.3, inf] | 13 [6, 21]% | |

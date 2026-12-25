@@ -74,6 +74,29 @@ def test_a_run_is_graded_and_costed(tmp_path: Path) -> None:
     assert rec["instance_types"] == ["g6.xlarge"]
 
 
+def _as_a(run: Path, pods: list[dict[str, object]]) -> Path:
+    header = json.loads((run / "run.json").read_text())
+    (run / "run.json").write_text(json.dumps({**header, "configuration": "A"}))
+    (run / "nodes.jsonl").write_text(
+        "".join(json.dumps({**s, "pods": pods}) + "\n" for s in LEDGER)
+    )
+    return run
+
+
+def test_a_pays_for_its_machine_and_not_for_one_left_idle(tmp_path: Path) -> None:
+    # The ledger's spot node is up for a quarter hour and never holds A's server.
+    run = _as_a(run_dir(tmp_path), [{"name": "s", "node": "od", "ready": True}])
+    rec = headline.extract(run, PRICES, ITEMS)
+    assert rec["cost"]["gpu_hours"] == {"on-demand": pytest.approx(1.0)}
+    assert rec["cost"]["usd"] == pytest.approx(0.8048 + 0.005 + 0.01)
+
+
+def test_a_run_whose_server_the_ledger_never_saw_ready_is_refused(tmp_path: Path) -> None:
+    run = _as_a(run_dir(tmp_path), [{"name": "s", "node": "od", "ready": False}])
+    with pytest.raises(ValueError, match="ready server"):
+        headline.extract(run, PRICES, ITEMS)
+
+
 def test_a_development_run_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="development"):
         headline.extract(run_dir(tmp_path, environment="development"), PRICES, ITEMS)

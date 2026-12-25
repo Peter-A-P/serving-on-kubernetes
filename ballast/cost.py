@@ -8,7 +8,9 @@ utilisation. A machine with no price stops the computation rather than costing z
 What each configuration pays (PLAN.md 2.6, amended 2026-12-19):
 
 - **A**, one machine left on: its GPU machine, with that machine's disk and public address.
-  No control plane and no system nodes, since a machine left on needs neither.
+  No control plane and no system nodes, since a machine left on needs neither. A machine an
+  earlier configuration left behind in the same session, idle until Karpenter removes it, is
+  not A's: A pays for the machines that held its server (`serving`).
 - **B, C and D**, a cluster: every GPU machine that was up, the two system nodes (Karpenter,
   KEDA, Prometheus, CoreDNS; the replay client's half core rides along and is not taken out),
   every node's disk and address, and the EKS control plane.
@@ -142,6 +144,19 @@ def spans(ledger: Iterable[Mapping[str, Any]]) -> list[NodeSpan]:
 
 def read_ledger(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def serving(
+    ledger: Iterable[Mapping[str, Any]], *, start: dt.datetime, end: dt.datetime
+) -> frozenset[str]:
+    """The nodes that held a ready server pod at some sample inside the window."""
+    return frozenset(
+        str(p["node"])
+        for sample in ledger
+        if start <= _time(str(sample["t"])) <= end
+        for p in sample.get("pods", [])
+        if p.get("ready") and p.get("node")
+    )
 
 
 class Cost(BaseModel):

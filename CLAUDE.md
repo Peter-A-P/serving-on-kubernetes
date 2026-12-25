@@ -25,7 +25,7 @@ starts with the whole picture.
 - Cold start, four weight caches, ten starts each (`results/coldstart.jsonl`, docs/coldstart.md).
 - Spot reclaim, four arms (`results/reclaim.jsonl`, docs/reclaim.md).
 - Headline, busiest, ramp and quiet at p 0.03: A, B, C and D (`results/replays/`). A and C
-  have two runs on the busiest. Busiest at p 0.03, cost per 1,000 correct: A US$0.15, C 0.39,
+  have two runs on the busiest. Busiest at p 0.03, cost per 1,000 correct: A US$0.14, C 0.39,
   D 0.43, B 0.45; inside the 4.95 s target: A 1%, C 11%, D 13%, B 28%.
 - Break-even, C on the busiest at p 0.01 (US$0.79, 34% inside) and p 0.003 (US$1.61, 69%).
 - Same answers, closed loop at concurrency 1, 8, 32 and 64, default and batch-invariant
@@ -67,6 +67,8 @@ prices; then `uv run ballast report`, commit results and README together, push.
   (it carries on to terminate instances) and by the driver refusing replays the lock cannot
   cover. Recovery was a manual watchdog run, then a second close.
 - A replay now refuses to start while the server's rollout is unfinished (replay.yml).
+- A's second run on the busiest was billed for two idle machines the D replay before it had
+  left up (US$0.95, not 0.82); A now pays only for machines that held its server (`cost.serving`).
 - The replay wait loop raced a finished container; fixed with `-eq 60`.
 - The account ID once showed in Actions logs: role and buckets are secrets now, masked; only
   the variable `AWS_REGION` remains.
