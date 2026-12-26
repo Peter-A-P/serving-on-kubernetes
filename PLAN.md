@@ -620,7 +620,7 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 - [x] The same-answers table: identity and paired accuracy at four concurrencies, default and batch-invariant, with the throughput cost
 - [x] The cold-start table, five intervals, at least two cache arms, ten starts each
 - [x] The reclaim table: at least the handler against no handler
-- [ ] The break-even curve, A against C, with the crossing rate and its interval
+- [x] The break-even curve, A against C, with the crossing rate and its interval (2026-12-26: no crossing between 0.25 and 2.49 requests a second; A is the cheaper at all three levels)
 - [ ] The engine table on one L4; the scorer table on CPU and GPU
 - [ ] Minutes from `terraform apply` to the first correct answer; zero billable tagged resources after every session, checked
 - [ ] `docs/deploy.md` reproduces it from an empty account

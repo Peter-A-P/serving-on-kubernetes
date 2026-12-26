@@ -259,6 +259,10 @@ and sold nothing, and the open still gave up at 30 minutes, because the chart's 
 Both tries could ask only zones a, b and c, where the cluster had subnets. It now has one in every
 zone EKS allows, up to five, which adds d and f in us-east-1.
 
+The third try (open run 51863471584) got its g6.xlarge within minutes, in us-east-1c, and ran both
+replays. So the five zones have opened, run and closed a session, but it is not shown that they
+or the longer wait are what fixed it: EC2 had a machine in a zone the first two also asked.
+
 Look for `CLOSE FAILED` in the log; if it appears, run the watchdog by hand and close again
 before anything else.
 

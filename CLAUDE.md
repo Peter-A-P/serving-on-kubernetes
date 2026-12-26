@@ -5,7 +5,7 @@ replaying a public production LLM traffic trace against small published fine-tun
 Kubernetes cluster that scales itself and on one machine left on, and measuring cost per
 correct answer, user latency, cold start, recovery from a spot reclaim, and whether answers
 change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
-[docs/architecture.md](docs/architecture.md). Status (2026-12-25): built and public; cold start, reclaim, the headline (A to D on three windows) and same answers measured. What is left is in "Where it stands" below.
+[docs/architecture.md](docs/architecture.md). Status (2026-12-26): built and public; cold start, reclaim, the headline (A to D on three windows), the break-even and same answers measured. What is left is in "Where it stands" below.
 
 ## Read first
 
@@ -15,7 +15,7 @@ change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
 - `docs/data.md`, `docs/deploy.md`, `docs/coldstart.md`, `docs/reclaim.md`, `docs/engines.md`
   and `docs/cost.md` once they exist.
 
-## Where it stands (2026-12-25)
+## Where it stands (2026-12-26)
 
 Update this section whenever a session closes or a piece of work lands, so a new session
 starts with the whole picture.
@@ -27,7 +27,11 @@ starts with the whole picture.
 - Headline, busiest, ramp and quiet at p 0.03: A, B, C and D (`results/replays/`). A and C
   have two runs on the busiest. Busiest at p 0.03, cost per 1,000 correct: A US$0.14, C 0.39,
   D 0.43, B 0.45; inside the 4.95 s target: A 1%, C 11%, D 13%, B 28%.
-- Break-even, C on the busiest at p 0.01 (US$0.79, 34% inside) and p 0.003 (US$1.61, 69%).
+- Break-even, A and C on the busiest at three levels: no crossing between 0.25 and 2.49 requests
+  a second. C's cost per correct answer over A's: 2.85 at p 0.03, 1.96 at 0.01 (A US$0.40, C 0.79),
+  1.18 at 0.003 (A US$1.36, C 1.61). Inside target, A and C: 1% and 11%, 31% and 34%, 82% and 69%.
+- The 03 gate on every headline row (`ballast/gate.py`, `results/gate/`): A, B and C pass on every
+  row, D is rejected on all three windows for its failed requests.
 - Same answers, closed loop at concurrency 1, 8, 32 and 64, default and batch-invariant
   kernels (`results/closed/`). Default: 99.0 to 99.4% identical to concurrency 1, accuracy
   unmoved. Batch-invariant was not fully invariant (99.3 to 99.7%) and gave up 16 to 36% of
@@ -37,25 +41,14 @@ starts with the whole picture.
 
 **Next, in order:**
 
-1. A on the busiest at p 0.01 and p 0.003, both with `install false` in one session opened on
-   `values-eks-a.yaml` (estimate US$4; the command is in docs/deploy.md section 6, "Driving a
-   whole session"). EC2 has been short of on-demand g6.xlarge: four attempts have failed on it,
-   the last two on 2026-12-25 evening (runs 51842349638 and 51850599293, both undone clean, no
-   replay run). Since then the open waits 50 minutes and the cluster has subnets in five zones,
-   not three; neither change has been through a session yet.
-   Run 51788337333 is mixed C and A and is never extracted.
-2. The break-even curve: the code is in (`ballast/breakeven.py`, README section `breakeven`) and
-   fills itself once item 1's two runs are extracted and `ballast report` is run. At p 0.03 C
-   costs 2.85 times A per correct answer, so expect "no crossing in the range run".
-3. The 03 gate is done for every row there is (`ballast/gate.py`, `results/gate/`): A, B and C
-   pass on every window, D is rejected on all three for its failed requests. After item 1's runs
-   are extracted, run `tools/gate.sh` again (docs/deploy.md section 6); a test fails until then.
-4. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
+1. The name: PLAN.md section 13 says it changes if the curve says something other than a tenth,
+   and it does. Peter's decision.
+2. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
    on CPU against Triton FIL), per PLAN.md; `docs/engines.md`.
-5. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
+3. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
 
-**Spend:** US$80.14 tagged as of 2026-12-25 19:00 UTC (Cost Explorer lags about a day; the
-sessions of 2026-12-25 add roughly US$20). Cap US$140, enforced by `session open`. Check with
+**Spend:** US$86.62 tagged as of 2026-12-26 02:35 UTC (Cost Explorer lags about a day, so part of
+the sessions of 2026-12-25 is still to come). Cap US$140, enforced by `session open`. Check with
 Actions, `spend`.
 
 **How a session is run and processed:** `tools/drive_session.sh` under `tools/awake.ps1`
@@ -71,6 +64,9 @@ commit results and README together, push.
   on `ResourceInUseException` from `delete_cluster`, leaving the cluster up; fixed in `reap()`
   (it carries on to terminate instances) and by the driver refusing replays the lock cannot
   cover. Recovery was a manual watchdog run, then a second close.
+- EC2 is at times short of on-demand g6.xlarge: two opens on 2026-12-25 failed on it (undone
+  clean). The open now waits 50 minutes and the cluster asks in five zones (docs/deploy.md section 6).
+  Run 51788337333 is mixed C and A for the same reason and is never extracted.
 - A replay now refuses to start while the server's rollout is unfinished (replay.yml).
 - A's second run on the busiest was billed for two idle machines the D replay before it had
   left up (US$0.95, not 0.82); A now pays only for machines that held its server (`cost.serving`).
