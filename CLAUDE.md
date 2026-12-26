@@ -1,6 +1,6 @@
 # Working notes for Claude Code
 
-This repository is Same Answers, a Tenth of the Servers (working title), package `ballast`:
+This repository is Same Answers, One Server Left On, package `ballast`:
 replaying a public production LLM traffic trace against small published fine-tunes on a
 Kubernetes cluster that scales itself and on one machine left on, and measuring cost per
 correct answer, user latency, cold start, recovery from a spot reclaim, and whether answers
@@ -41,11 +41,9 @@ starts with the whole picture.
 
 **Next, in order:**
 
-1. The name: PLAN.md section 13 says it changes if the curve says something other than a tenth,
-   and it does. Peter's decision.
-2. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
+1. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
    on CPU against Triton FIL), per PLAN.md; `docs/engines.md`.
-3. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
+2. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
 
 **Spend:** US$86.62 tagged as of 2026-12-26 02:35 UTC (Cost Explorer lags about a day, so part of
 the sessions of 2026-12-25 is still to come). Cap US$140, enforced by `session open`. Check with

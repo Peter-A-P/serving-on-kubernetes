@@ -1,4 +1,4 @@
-# Plan: Same Answers, a Tenth of the Servers (working title)
+# Plan: Same Answers, One Server Left On
 
 **Written:** 2026-11-07, before the first line of code. **Status:** plan only, nothing built.
 **Build:** four weeks of evenings and weekends plus one of slack, after a week-zero of
@@ -641,9 +641,11 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 
 ## 13. Name
 
-**Working title: Same Answers, a Tenth of the Servers.** It names both halves: the answers are
-checked, and the servers are counted. The "tenth" is a magnitude the build has not measured,
-and the portfolio's naming rule warns that a magnitude in a name can read as a requirement; if
-the break-even curve says something other than a tenth, the name changes with the result. To
-be settled with the first numbers. Repository `serving-on-kubernetes`, package `ballast` (the
+**Same Answers, One Server Left On.** Settled 2026-12-26. It names both halves: the answers
+are checked, and the servers are counted. The working title was "Same Answers, a Tenth of the
+Servers", with the rule that the name would change if the break-even curve said something other
+than a tenth. It did: one machine left on gave the cheaper correct answer at every level run,
+0.25 to 2.49 requests a second, with no crossing. The name claims cost at those levels only,
+not latency and not higher traffic.
+Repository `serving-on-kubernetes`, package `ballast` (the
 weight that keeps a ship steady as the load changes), results page `serving.peterparker.ca`.

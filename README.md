@@ -1,4 +1,4 @@
-# Same Answers, a Tenth of the Servers
+# Same Answers, One Server Left On
 
 Real traffic comes in bursts, so a model server is either idle and paid for or full and late.
 This project replays a public production trace against small models that were already
