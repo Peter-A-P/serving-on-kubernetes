@@ -16,7 +16,7 @@ one well-sized GPU machine left on.
 
 ## Result
 
-On this trace one machine left on gave the cheaper correct answer at every traffic level run, from 0.25 to 2.49 requests a second, and the scaled cluster never paid for itself. Cheaper is not fast enough: at the top level that one machine answered 1% of requests inside the 4.95 s target and the cluster 11%; at the lowest it answered 82% and the cluster 69%. The cold-start, reclaim, headline, break-even and same-answers tables are measured. The engine table and the scorer table are not yet filled. The plan was written before the
+On this trace one machine left on gave the cheaper correct answer at every traffic level run, from 0.25 to 2.49 requests a second, and the scaled cluster never paid for itself. Cheaper is not fast enough: at the top level that one machine answered 1% of requests inside the 4.95 s target and the cluster 11%; at the lowest it answered 82% and the cluster 69%. The cold-start, reclaim, headline, break-even and same-answers tables are measured. The engine table and the scorer table are built and not yet run ([docs/engines.md](docs/engines.md)). How each hour is costed is in [docs/cost.md](docs/cost.md), and the approach this rejected, with its evidence, in [docs/rejected.md](docs/rejected.md). The plan was written before the
 first line of code ([PLAN.md](PLAN.md)); these are the tables the build fills, by
 `ballast report`.
 

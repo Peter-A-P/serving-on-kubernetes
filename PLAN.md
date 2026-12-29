@@ -385,6 +385,23 @@ look like. (5) These calls do not go through the gateway, which carries chat req
 - Speculative decoding, disaggregated prefill and decode, and other serving research: named in
   section 12 so the door stays open.
 
+### 2.12 The engines on one card
+
+Added 2026-12-29, before any engine was run; until then the design was one line of section 1 and
+a row of section 6. vLLM 0.30.0, Triton 2.74.0 with its vLLM backend (vLLM 0.31.0, the nearest
+NVIDIA ships) and TensorRT-LLM 1.3.0 serve the 2B on a g6.xlarge, closed loop, through the
+gateway. The method is in `docs/engines.md`; what changed from the plan:
+
+- **On the session's g6.xlarge, not a RunPod L4**, so the numbers sit beside the replays' on the
+  same machine and the same way of starting a server.
+- **At 1, 2, 4, 8 and 64 in flight, not 1 to 64 by eights.** The same-answers runs put vLLM inside
+  the target for 97% of requests at one in flight and 1% at eight, so the rate inside the
+  target is decided below eight.
+- **A fixed third of the filings at each level up to eight**, the same for every engine, and all
+  705 at 64.
+- **One prompt check before each run's clock**: the engines tokenise the chat template in their
+  own code, and a run whose server counts a different prompt length is refused.
+
 ## 3. Data
 
 | Source | Size | What it gives | Access and terms |
@@ -452,7 +469,8 @@ ballast/
   cost/        prices.py (dated price files, read from the AWS price list API on run day),
                billed.py (resources up during a window, by tag, from the session record),
                per_correct.py
-  scorers/     onnx_cpu.py, triton_fil.py, bench.py
+  scorers/     models.py (the two scorers, the ONNX to XGBoost conversion, the rows), bench.py
+  engines.py   the engine table's levels, prompt check, extraction and table
   gate/        outcome files and specs for the 03 gate
   report/      tables, the cost-latency frontier, the cold-start bars, the recovery chart,
                the break-even curve, the site's JSON
@@ -501,7 +519,7 @@ site/          the static results page, built by ballast site
 |---|---|---|
 | 0 (paperwork, no spend) | Service-quota requests in ca-central-1 and us-east-1 for G and VT spot (16 vCPU) and on-demand (8 vCPU); both default to zero on AWS (checked 2026-11-07). The 2024 trace's licence read and quoted. Whether 16's weights are published. Whether Fault Injection Service sends spot interruptions to EKS nodes in the region. AWS budget and alarms for the project tag | Quotas granted or a fallback chosen (section 9); `docs/data.md` with the licences quoted |
 | 1 (laptop, CPU, free) | Package skeleton with ruff, mypy strict, pytest and CI; trace loaders, thinning, the sealed window choice, the mapping; the open-loop replay client and the mock server; the Helm chart with KEDA and Prometheus on k3d; the Terraform for the whole stack with `terraform plan` clean; the session lock, the teardown check and the hourly watchdog tested against moto; the scaler freeze checks (amended 2026-11-22: the tuning moves to week 2) | A thinned window replays end to end on k3d against the mock and writes graded-shaped records; the windows are committed |
-| 2 (one rented L4, RunPod) | The engine table: vLLM, Triton with the vLLM backend, and TensorRT-LLM's PyTorch backend for the 2B, timeboxed to six hours (its Gemma 4 support is in a documentation pull request not confirmed merged on 2026-11-07); the same-answers table at concurrency 1 to 64, default and batch-invariant, through the gate; the scorer table on CPU and FIL; the cache-arm images built; the mock fitted to the L4's curve and the scaler tuned on unsealed hours and frozen (amended 2026-11-22) | Engine, same-answers and scorer tables filled with intervals; `seal/scaler.json` committed |
+| 2 (one rented L4, RunPod; the engine and scorer tables moved to an EKS session, 2.12) | The engine table: vLLM, Triton with the vLLM backend, and TensorRT-LLM's PyTorch backend for the 2B, timeboxed to six hours (its Gemma 4 support is in a documentation pull request not confirmed merged on 2026-11-07); the same-answers table at concurrency 1 to 64, default and batch-invariant, through the gate; the scorer table on CPU and FIL; the cache-arm images built; the mock fitted to the L4's curve and the scaler tuned on unsealed hours and frozen (amended 2026-11-22) | Engine, same-answers and scorer tables filled with intervals; `seal/scaler.json` committed |
 | 3 (EKS sessions) | First `terraform apply`; reproducible-from-nothing time; cold starts, ten per cache arm; configuration A and B replays of the three windows | The cold-start table; rows A and B of the headline; teardown check green after every session |
 | 4 (EKS sessions) | Configurations C and D on the three windows; the reclaim runs, four arms; repeats of A and C on the busiest window; A and C at three thinning levels for the break-even curve; the gate on every configuration; report, site at serving.peterparker.ca, `docs/rejected.md`, `v0.1.0`, repository public, the status flip logged on peterparker.ca | Every number in section 1 in the README with its interval; zero tagged resources left |
 | 5 | Slack | |
@@ -577,7 +595,7 @@ reproduces every number from an empty AWS account with the quotas named.
 |---|---|
 | **GPU quota is zero** on the account for G and VT, both spot and on demand, and a request can be refused (Vertex refused three in September) | Requested in week 0 in two regions, small (16 and 8 vCPU); filed 2026-11-07. **If both are refused, the cluster moves cloud, not to a simulation**, in this order: (1) **GKE on Google Cloud**: the same L4 card (G2 machines), so the week-2 single-card baseline still applies; one zonal cluster's management fee is covered by GKE's free-tier credit; nodes scale through GKE's cluster autoscaler on a spot node pool in place of Karpenter, KEDA unchanged; GPU quota also starts at zero there, so it is requested as soon as AWS refuses. (2) **AKS on Azure**: Azure offers no L4, so it runs on the nearest card it has (T4 or A10) and every Azure number is read against a single-card baseline re-measured on that card, never against the L4's; N-series quota starts at zero too. On both, a spot node gets about 30 seconds' notice rather than AWS's two minutes, which shortens what the interruption handler can drain and is stated beside the reclaim table. The Terraform's cluster and node-pool modules are the only cloud-specific parts (section 12). Only if all three refuse does configuration C run on CPU nodes with the mock's service time fitted to the L4's measured curve, labelled as simulated. The README names the cloud the numbers came from and why |
 | **RunPod cannot be a node** | Settled in the design (2.7): RunPod is for single-card development only |
-| **TensorRT-LLM does not build** for the Gemma-based 2B (support for Gemma 4 is in an unconfirmed documentation pull request; engines are tied to GPU model and version) | Timeboxed to six hours; Triton with its vLLM backend keeps a Triton row; the failure, with the error, is a candidate for `docs/rejected.md` |
+| **TensorRT-LLM does not build** (2026-12-29: release 1.3.0 lists the 2B's architecture as supported, so the risk is now that it does not start on this card) for the Gemma-based 2B (support for Gemma 4 is in an unconfirmed documentation pull request; engines are tied to GPU model and version) | Timeboxed to six hours; Triton with its vLLM backend keeps a Triton row; the failure, with the error, is a candidate for `docs/rejected.md` |
 | **The trace has no prompts** | By design: arrivals from the trace, inputs from 06's graded filings, stated in the caption (2.3) |
 | **The trace's peak is far beyond three L4s** | Thinning with the factor printed; the shape test; time never compressed |
 | **Spot reclaims spoil timed runs** (ca-central-1's g6 reclaim rate is listed above 20 percent; 09's first spot window died on day two) | Windows are one hour; a run with an unplanned reclaim is kept and reported, and repeated once; the planned reclaims are separate runs; on-demand fallback in the node pool |
@@ -636,7 +654,7 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 - [ ] Minutes from `terraform apply` to the first correct answer; zero billable tagged resources after every session, checked
 - [ ] `docs/deploy.md` reproduces it from an empty account
 - [ ] serving.peterparker.ca live with the results page
-- [ ] One rejected approach documented with evidence (`docs/rejected.md`)
+- [x] One rejected approach documented with evidence (`docs/rejected.md`): candidate 1, 2026-12-29
 - [ ] Repository public, `v0.1.0` tagged, the status flip logged on peterparker.ca
 
 ## 12. Deferred

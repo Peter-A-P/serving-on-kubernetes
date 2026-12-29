@@ -15,7 +15,7 @@ change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
 - `docs/data.md`, `docs/deploy.md`, `docs/coldstart.md`, `docs/reclaim.md`, `docs/engines.md`
   and `docs/cost.md` once they exist.
 
-## Where it stands (2026-12-26)
+## Where it stands (2026-12-29)
 
 Update this section whenever a session closes or a piece of work lands, so a new session
 starts with the whole picture.
@@ -39,11 +39,15 @@ starts with the whole picture.
   throughput drop. Worth a line in the write-up and a check of vLLM's batch-invariance
   requirements on the L4 before `docs/rejected.md` leans on it.
 
+**Built and not yet run** (2026-12-29, docs/engines.md): the engine table (`ballast/engines.py`,
+`engines.yml`) and the scorer table (`ballast/scorers/`). `scorers-smoke` passed against a real
+Triton on a runner's CPU; the engines have never been started, since they need a GPU.
+
 **Next, in order:**
 
-1. The engine table (vLLM, Triton, TensorRT-LLM on one L4) and the scorer table (ONNX Runtime
-   on CPU against Triton FIL), per PLAN.md; `docs/engines.md`.
-2. `docs/cost.md`, `docs/rejected.md`, the results site, `v0.1.0`.
+1. One session for both tables (docs/engines.md, "Running it"), about US$5, then
+   `ballast extract-single` and `ballast report`.
+2. Minutes from `terraform apply` to the first correct answer; the results site; `v0.1.0`.
 
 **Spend:** US$86.62 tagged as of 2026-12-26 02:35 UTC (Cost Explorer lags about a day, so part of
 the sessions of 2026-12-25 is still to come). Cap US$140, enforced by `session open`. Check with
