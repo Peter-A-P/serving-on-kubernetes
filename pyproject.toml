@@ -44,8 +44,21 @@ dependencies = [
   "huggingface_hub>=1,<2",
 ]
 
+[project.optional-dependencies]
+# The tree scorers (PLAN.md 2.10), in the CPU image and in development; nothing else needs them.
+scorers = [
+  # Scores 09's and 17's exports on the CPU: the runtime and major both projects run.
+  "onnxruntime>=1.30,<2",
+  # Reads the trees out of the export, to write them in the format Triton's FIL backend takes.
+  "onnx>=1.23,<2",
+]
+
 [dependency-groups]
 dev = [
+  "ballast[scorers]",
+  # The library Triton's FIL backend parses XGBoost models with, so the conversion is tested
+  # against the reader it is written for, without a GPU. 4.x is the line FIL links.
+  "treelite>=4,<5",
   "pytest>=9,<10",
   "mypy>=1,<2",
   "ruff>=0.13,<1",
@@ -99,6 +112,11 @@ python_version = "3.13"
 files = ["ballast", "tests"]
 strict = true
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# Neither ships types and no stubs exist; each is called in one or two places.
+module = ["onnxruntime", "treelite", "treelite.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

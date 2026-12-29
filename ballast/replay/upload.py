@@ -27,11 +27,17 @@ def parse_s3(url: str) -> tuple[str, str]:
     return bucket, prefix.strip("/")
 
 
-def upload_run(out_dir: Path, url: str, run_id: str, client: S3Client | None = None) -> list[str]:
+def upload_run(
+    out_dir: Path,
+    url: str,
+    run_id: str,
+    client: S3Client | None = None,
+    names: tuple[str, ...] = FILES,
+) -> list[str]:
     bucket, prefix = parse_s3(url)
     s3 = client or boto3.client("s3")
     keys: list[str] = []
-    for name in FILES:
+    for name in names:
         key = "/".join(p for p in (prefix, run_id, name) if p)
         s3.upload_file(str(out_dir / name), bucket, key)
         keys.append(f"s3://{bucket}/{key}")

@@ -722,6 +722,71 @@ def report_cmd(
     readme.write_text(text, encoding="utf-8")
 
 
+scorers_app = typer.Typer(no_args_is_help=True, help="The tree scorers (ballast/scorers).")
+app.add_typer(scorers_app, name="scorers")
+SCORER_CACHE = Path("data/scorers")
+
+
+@scorers_app.command("repository")
+def scorers_repository_cmd(
+    out: Path = typer.Argument(..., help="Triton's model repository, written here"),
+    cache: Path = typer.Option(SCORER_CACHE),
+    devices: str = typer.Option("cpu,gpu"),
+    max_batch: int = typer.Option(1 << 18),
+) -> None:
+    """Both scorers as Triton FIL models, one per device."""
+    from ballast.scorers import models
+
+    for name in models.write_repository(out, cache, tuple(devices.split(",")), max_batch):
+        typer.echo(name)
+
+
+@scorers_app.command("bench")
+def scorers_bench_cmd(
+    arms: str = typer.Option(
+        "onnxruntime", help="Comma-separated: onnxruntime, triton-cpu, triton-gpu"
+    ),
+    run_id: str = typer.Option(...),
+    instance_type: str = typer.Option(..., help="The machine this runs on"),
+    out: Path = typer.Option(..., help="Directory for the run's JSON"),
+    environment: str = typer.Option("development", help="'measured' only inside a session."),
+    triton_url: str = typer.Option("http://localhost:8000"),
+    cache: Path = typer.Option(SCORER_CACHE),
+    seconds: float = typer.Option(10.0, help="Timed seconds per model, arm and batch size"),
+    upload: str | None = typer.Option(None, help="s3://bucket/prefix for the run's file."),
+) -> None:
+    """Time the tree scorers at each batch size."""
+    from ballast.scorers import bench
+
+    wanted = arms.split(",")
+    if unknown := set(wanted) - set(bench.ARMS):
+        raise typer.BadParameter(f"unknown arms {sorted(unknown)}")
+    record = bench.run(
+        wanted,
+        run_id=run_id,
+        instance_type=instance_type,
+        environment=environment,
+        cache=cache,
+        triton_url=triton_url,
+        seconds=seconds,
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "scorers.json"
+    path.write_text(json.dumps(record, separators=(",", ":")) + "\n", encoding="utf-8")
+    for c in record["cells"]:
+        mid = c["blocks"][len(c["blocks"]) // 2]
+        typer.echo(
+            f"{c['scorer']} {c['arm']} batch {c['batch']}: p50 {mid['p50_ms']} ms, "
+            f"p99 {mid['p99_ms']} ms, {mid['per_s']:,.0f} a second, "
+            f"largest score difference {c['max_difference']:.1e}"
+        )
+    if upload is not None:
+        from ballast.replay.upload import upload_run
+
+        for key in upload_run(out, upload, run_id, names=("scorers.json",)):
+            typer.echo(f"uploaded {key}")
+
+
 reclaim_app = typer.Typer(no_args_is_help=True, help="The spot reclaim runs (ballast/reclaim).")
 app.add_typer(reclaim_app, name="reclaim")
 

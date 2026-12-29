@@ -49,6 +49,8 @@ weights/
 *.safetensors
 *.gguf
 *.onnx
+# 17's exported scorer (docs/data.md): 17 publishes no copy to fetch.
+!scorers/transfer-fraud.onnx
 *.engine
 
 # Helm and chart build output

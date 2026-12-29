@@ -1,0 +1,43 @@
+# The scorer benchmark against a real Triton on the runner's CPU: that the image has the FIL
+# backend, that it loads the converted trees, and that they score as the export does. No AWS and
+# no GPU, and nothing timed here is reported (the run is marked development, and `ballast
+# report` refuses those). Run it before a paid session, after a change to ballast/scorers or to
+# TRITON_IMAGE.
+name: scorers-smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev --extra scorers
+      - name: Room for a 9.4 GB image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - run: uv run --no-sync ballast scorers repository models --devices cpu
+      - name: Triton
+        run: |
+          source deploy/versions.env
+          docker run -d --name triton --network host -v "$PWD/models:/models:ro" "$TRITON_IMAGE" \
+            tritonserver --model-repository /models
+          for _ in $(seq 60); do
+            curl -sf localhost:8000/v2/health/ready && break
+            sleep 2
+          done
+          curl -sf localhost:8000/v2/health/ready
+      - run: |
+          uv run --no-sync ballast scorers bench --arms onnxruntime,triton-cpu --run-id smoke \
+            --instance-type github-runner --out run --seconds 0.5
+      - if: always()
+        run: docker logs triton 2>&1 | tail -60

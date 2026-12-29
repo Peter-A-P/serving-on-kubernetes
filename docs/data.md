@@ -154,6 +154,24 @@ microsecond timestamp under a public, versioned key (`ballast/trace/mapping.py`)
 replay sends the same filings in the same order everywhere, and a thinner replay of a window
 sends a subset of the same requests.
 
+## The tree scorers
+
+Two XGBoost scorers, for the CPU against GPU table (PLAN.md 2.10), each pinned by sha256 in
+`ballast/scorers/models.py`:
+
+- **09's card risk scorer** (17 features, 1,496 trees): `champion.onnx` at
+  [realtime-risk-platform](https://github.com/Peter-A-P/realtime-risk-platform) v1.0.0, MIT,
+  fetched from that commit.
+- **17's transfer scorer** (49 features, 692 trees): the export of its arm G on IBM's HI-Small,
+  at one hop, seed 0 ([transaction-graph-fraud](https://github.com/Peter-A-P/transaction-graph-fraud),
+  MIT). 17 publishes no copy to fetch, so it is committed here as `scorers/transfer-fraud.onnx`.
+  It was trained on IBM's synthetic "Transactions for Anti Money Laundering" (Altman et al.,
+  2023; Community Data License Agreement, Sharing 1.0, https://cdla.dev/sharing-1-0/). It holds
+  split thresholds and leaf weights, not transactions.
+
+The rows they score are drawn by seed from the models' own split thresholds, so either project's
+data is not needed and no accuracy is claimed from them.
+
 ## Models
 
 06's fine-tunes, public on Hugging Face: `Peter-A-P/smallprint-2b` (Apache-2.0 per its card;

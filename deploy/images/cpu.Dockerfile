@@ -12,11 +12,15 @@ COPY ballast ./ballast
 COPY seal ./seal
 # The scaler's tuning hours (tune/, docs/data.md), outside the sealed windows.
 COPY tune ./tune
-RUN uv sync --frozen --no-dev --no-editable
+# 17's exported scorer; 09's is fetched below (docs/data.md).
+COPY scorers ./scorers
+RUN uv sync --frozen --no-dev --no-editable --extra scorers
 ENV PATH=/app/.venv/bin:$PATH
 # 06's filings, verified against their pinned sha256 at build time, so a replay Job makes no
 # download of its own before the clock starts (a transient TLS error on that download failed a
 # k3d Job on 2026-11-20).
 RUN ballast filings fetch --data-dir /app/data
+# The tree scorers as Triton FIL models, copied into the Triton pod (deploy/eks/scorers.yaml).
+RUN ballast scorers repository /app/triton-models
 EXPOSE 8000
 CMD ["ballast", "mock", "serve", "--host", "0.0.0.0", "--port", "8000"]

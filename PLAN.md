@@ -364,6 +364,17 @@ node (FIL accepts XGBoost's JSON and binary formats and LightGBM's text format; 
 plan because a reader who has just watched a GPU cluster autoscale should be told plainly
 which models do not need one.
 
+Amended 2026-12-29, **before anything here was timed.** (1) FIL does not read ONNX, so the same
+trees are written in XGBoost's JSON (`ballast/scorers/models.py`), and a served model whose
+scores differ from ONNX Runtime's by more than 09's own 1e-4 is refused, not timed. (2) The
+rows are drawn by seed from each model's own split thresholds rather than from the projects'
+synthetic transactions: a tree's work depends only on which way its splits go, and a stranger
+can regenerate them. No accuracy is claimed. (3) ONNX Runtime runs inside the caller, as 09
+runs it, and Triton is a server, so a third arm, the same FIL models on the GPU machine's CPU,
+shows what the server itself costs. (4) Batches of 1, 64, 1,024 and 16,384 rows, and 131,072 on
+the card: one row is what 09's stream sends, the largest is the most the card can be made to
+look like. (5) These calls do not go through the gateway, which carries chat requests only.
+
 ### 2.11 Out of scope, on purpose
 
 - Training or fine-tuning anything: every model is one the portfolio already published.
