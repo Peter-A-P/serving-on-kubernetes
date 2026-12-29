@@ -25,6 +25,15 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
+      # The image the session builds, so a Dockerfile that no longer builds, or an image without
+      # the scorers, is found here and not at a paid open.
+      - name: The CPU image carries the scorers and runs ONNX Runtime
+        run: |
+          docker build -q -t cpu -f deploy/images/cpu.Dockerfile .
+          docker run --rm cpu ls /app/triton-models
+          docker run --rm cpu ballast scorers bench --run-id image --instance-type github-runner \
+            --out /tmp/run --seconds 0.5
+          docker rmi cpu >/dev/null
       - run: uv run --no-sync ballast scorers repository models --devices cpu
       - name: Triton
         run: |

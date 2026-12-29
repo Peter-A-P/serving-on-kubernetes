@@ -49,8 +49,7 @@ Triton on a runner's CPU; the engines have never been started, since they need a
    `ballast extract-single` and `ballast report`.
 2. Minutes from `terraform apply` to the first correct answer; the results site; `v0.1.0`.
 
-**Spend:** US$86.62 tagged as of 2026-12-26 02:35 UTC (Cost Explorer lags about a day, so part of
-the sessions of 2026-12-25 is still to come). Cap US$140, enforced by `session open`. Check with
+**Spend:** US$94.49 tagged as of 2026-12-29 (Cost Explorer lags about a day). Cap US$140, enforced by `session open`. Check with
 Actions, `spend`.
 
 **How a session is run and processed:** `tools/drive_session.sh` under `tools/awake.ps1`

@@ -46,12 +46,12 @@ one. The fixed part would be shared if the cluster ran other services; the GPU h
 
 **Scaling to zero saved almost nothing in the quiet hour**: D cost US$1.19 and C US$1.22. The
 404 requests in it were spread widely enough that D ran 1.19 GPU hours, and it failed 62 of
-them.
+them while its first machine started.
 
 ## What the project spent
 
 The project's own spend is a different number from an hour's cost: it includes failed opens,
 image pulls, storage and the runs that were not reported. It is read from Cost Explorer by tag
-(Actions, `spend`), which lags about a day: US$86.62 on 2026-12-26 02:35 UTC, before tax,
+(Actions, `spend`), which lags about a day: US$94.49 on 2026-12-29, before tax,
 against a cap of US$140 that `ballast session open` enforces. The estimate it is read against
 is in PLAN.md section 7.

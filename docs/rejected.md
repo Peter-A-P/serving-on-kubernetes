@@ -42,7 +42,8 @@ reasons has paid the fixed part. It is one hour of one trace, with one or two ru
 ## Also rejected
 
 **Scaling to zero for a service someone is waiting for.** On the quiet hour D cost US$1.19
-against C's US$1.22 and failed 62 of 404 requests, which timed out while a machine started. On
+against C's US$1.22 and failed 62 of 404 requests: every one sent in the first ten minutes,
+while the first machine started, waited its full 120 s and timed out. On
 the ramp it cost US$1.24 against US$1.82 and failed 300 of 2,237. The release gate turned it
 down on all three windows.
 
