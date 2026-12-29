@@ -20,13 +20,13 @@ for c in $LEVELS; do
   state=running
   for _ in $(seq 360); do # an hour; the longest level is about twenty minutes
     case "$(kubectl -n ballast get job "replay-$run" -o jsonpath='{.status.succeeded}/{.status.failed}')" in
-      1/*) state=done; break ;;
+      1/*) state=finished; break ;;
       */1) state=failed; break ;;
     esac
     sleep 10
   done
   kubectl -n ballast logs "job/replay-$run" --tail 30 || true
-  if [ "$state" != done ]; then
+  if [ "$state" != finished ]; then
     echo "$run: $state" >&2
     kubectl -n ballast logs "deploy/$release-server" --tail 60 >&2 || true
     exit 1
