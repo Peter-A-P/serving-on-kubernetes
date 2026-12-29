@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Drive one measured session from the laptop through gh (AWS only from Actions):
 # open with $OPEN_VALUES, run each "CONF WINDOW VALUES INSTALL P [MODE CONC]" line from $PLAN in order,
-# and always close. Logs to stdout.
+# and always close. A line "engines" runs the engine table and the tree scorers instead
+# (engines.yml; open with values-eks-coldstart.yaml). Logs to stdout.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 R=$(gh repo view --json nameWithOwner -q .nameWithOwner)
@@ -40,9 +41,17 @@ if ! watch "$id"; then log "open failed; the open undoes itself"; exit 1; fi
 trap close EXIT
 while read -r conf window values install p mode conc; do
   [ -z "$conf" ] && continue
-  # Never start a replay the lock cannot cover (an hour and a quarter with its install).
-  if [ $(( $(date +%s) - opened + 4800 )) -gt $(( HOURS * 3600 - 1200 )) ]; then
+  # Never start a run the lock cannot cover: a replay is an hour and a quarter with its
+  # install, the engines and scorers about two and a half hours, four allowed.
+  need=4800; [ "$conf" = engines ] && need=14400
+  if [ $(( $(date +%s) - opened + need )) -gt $(( HOURS * 3600 - 1200 )) ]; then
     log "not starting $conf $window p $p: the lock would expire"; continue
+  fi
+  if [ "$conf" = engines ]; then
+    id=$(dispatch engines.yml -f environment=measured)
+    log "engines and scorers: run $id"
+    watch "$id" || log "engines FAILED in part: see the run"
+    continue
   fi
   id=$(dispatch replay.yml -f configuration="$conf" -f window="$window" -f p="$p" \
     -f environment=measured -f values="$values" -f install="$install" \

@@ -1,0 +1,63 @@
+{{- /*
+How Triton and TensorRT-LLM are started for the engine table (PLAN.md 2.12), with the settings
+vLLM gets on its command line (templates/deployment.yaml): the same context length, share of the
+card, batch ceiling, type and prefix cache, read from the same values so they cannot drift.
+*/ -}}
+{{- $s := .Values.server -}}
+{{- $v := $s.vllm -}}
+{{- if has $s.engine (list "triton" "trtllm") }}
+{{- if ne $v.format "bf16" }}
+{{- fail "the engine table serves the bf16 weights" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ballast.name" . }}-engine
+  labels: {{- include "ballast.labels" . | nindent 4 }}
+data:
+{{- if eq $s.engine "triton" }}
+  start.sh: |
+    set -euo pipefail
+    nvidia-smi || true
+    # Triton reads its model repository from one directory, named as the served model.
+    model=/tmp/models/{{ $s.servedModel }}
+    mkdir -p "$model/1"
+    cp /opt/ballast/config.pbtxt "$model/config.pbtxt"
+    cp /opt/ballast/model.json "$model/1/model.json"
+    # Triton renders the chat template to text and vLLM then tokenises that text, adding the
+    # start token the template has already written. Without this the model reads two. The run
+    # checks the prompt's length before its clock starts (ballast/engines.py).
+    python3 - <<'PY'
+    from pathlib import Path
+    line = "{{ "{{- bos_token -}}" }}\n"
+    text = Path("/weights/chat_template.jinja").read_text(encoding="utf-8")
+    if text.count(line) != 1:
+        raise SystemExit("the chat template does not write the start token once")
+    Path("/tmp/chat_template.jinja").write_text(text.replace(line, ""), encoding="utf-8")
+    PY
+    cd /opt/tritonserver/python/openai
+    exec python3 openai_frontend/main.py --model-repository /tmp/models --tokenizer /weights \
+      --backend vllm --openai-port {{ $s.port }} --chat-template /tmp/chat_template.jinja
+  config.pbtxt: |
+    backend: "vllm"
+    instance_group [{ count: 1 kind: KIND_MODEL }]
+  model.json: |
+    {{ dict "model" "/weights" "max_model_len" (int $v.maxModelLen) "gpu_memory_utilization" (float64 $v.gpuMemoryUtilization) "seed" (int $v.seed) "enable_prefix_caching" true "dtype" "bfloat16" "max_num_seqs" (int $v.maxNumSeqs) "generation_config" "auto" | toJson }}
+{{- else }}
+  start.sh: |
+    set -euo pipefail
+    nvidia-smi || true
+    exec trtllm-serve /weights --host 0.0.0.0 --port {{ $s.port }} --no-telemetry \
+      --served_model_name {{ $s.servedModel }} --config /opt/ballast/config.yaml
+  config.yaml: |
+    # A prompt is read in one step at most this long, so it must hold the longest.
+    max_num_tokens: {{ int $v.maxModelLen }}
+    max_seq_len: {{ int $v.maxModelLen }}
+    max_batch_size: {{ int $v.maxNumSeqs }}
+    dtype: bfloat16
+    # A share of what the weights leave free; vLLM's is of the whole card.
+    kv_cache_config:
+      free_gpu_memory_fraction: {{ $v.gpuMemoryUtilization }}
+      enable_block_reuse: true
+{{- end }}
+{{- end }}

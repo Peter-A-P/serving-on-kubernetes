@@ -77,5 +77,7 @@ jobs:
       - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-eks-d.yaml --set server.image=x
       - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-eks-a-invariant.yaml --set server.image=x --set replay.enabled=true --set replay.runName=r --set replay.mode=closed
       - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-eks-coldstart.yaml --set server.image=x --set server.weights.source=s3 --set server.weights.s3Uri=s3://b/p --set server.serviceAccount=weights
+      - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-eks-coldstart.yaml --set server.image=x --set server.engine=triton --set server.weights.source=hub
+      - run: helm lint deploy/helm/ballast -f deploy/helm/ballast/values-eks-coldstart.yaml --set server.image=x --set server.engine=trtllm --set server.weights.source=hub
       # shellcheck ships on GitHub's Ubuntu runners.
       - run: shellcheck -x deploy/k3d/*.sh deploy/eks/*.sh tools/gate.sh

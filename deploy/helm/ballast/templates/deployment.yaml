@@ -177,27 +177,55 @@ spec:
               mountPropagation: HostToContainer
               {{- end }}
             {{- end }}
+          {{- else if has $s.engine (list "triton" "trtllm") }}
+          {{- /* The engine table's other two (PLAN.md 2.12): the settings are in
+               templates/configmap-engine.yaml, from the same values vLLM reads. */}}
+          {{- if ne $w "hub" }}
+          {{- fail (printf "server.engine %s loads /weights: set server.weights.source=hub" $s.engine) }}
+          {{- end }}
+          command: ["bash", "/opt/ballast/start.sh"]
+          env:
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          volumeMounts:
+            - name: engine
+              mountPath: /opt/ballast
+              readOnly: true
+            - name: shm
+              mountPath: /dev/shm
+            - name: weights
+              mountPath: /weights
+              readOnly: true
           {{- else }}
-          {{- fail (printf "server.engine must be mock or vllm, got %q" $s.engine) }}
+          {{- fail (printf "server.engine must be mock, vllm, triton or trtllm, got %q" $s.engine) }}
           {{- end }}
           readinessProbe:
             httpGet:
-              path: /health
+              {{- /* Triton's OpenAI frontend answers for the model, not only itself, at its own path. */}}
+              path: {{ ternary "/health/ready" "/health" (eq $s.engine "triton") }}
               port: http
             periodSeconds: 2
             failureThreshold: 1
           {{- with $s.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
-      {{- if eq $s.engine "vllm" }}
+      {{- if ne $s.engine "mock" }}
       volumes:
         - name: shm
           emptyDir:
             medium: Memory
             sizeLimit: 2Gi
+        {{- if eq $s.engine "vllm" }}
         - name: middleware
           configMap:
             name: {{ include "ballast.name" $ }}-middleware
+        {{- else }}
+        - name: engine
+          configMap:
+            name: {{ include "ballast.name" $ }}-engine
+        {{- end }}
         {{- if eq $w "disk" }}
         - name: weights
           hostPath:

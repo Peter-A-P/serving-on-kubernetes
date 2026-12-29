@@ -10,7 +10,8 @@ there for the most each engine can push through with nobody waiting on it.
 minutes rather than two hours. The thirds are fixed and contiguous, and every engine answers
 the same filings at the same level, which is what makes the comparison paired. In the order the
 levels run, a third comes back only after the other two, about 1.6 million prompt tokens, so no
-run is served its prompts from a cache the run before it filled.
+run is served its prompts from a cache the run before it filled (the filing the prompt check asks
+about excepted: one request, the same for every engine).
 
 **The same prompt.** The engines render the chat template and tokenise it in their own code, and
 an extra token there would be a different question. Before its clock starts each run asks about

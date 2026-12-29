@@ -55,6 +55,9 @@ spec:
             - --environment={{ $r.environment }}
             - --data-dir=/app/data
             - --out=/work/run
+            {{- with $r.engine }}
+            - --engine={{ . }}
+            {{- end }}
             {{- with $r.upload }}
             - --upload={{ . }}
             {{- end }}

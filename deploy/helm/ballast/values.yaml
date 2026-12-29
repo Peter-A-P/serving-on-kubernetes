@@ -2,7 +2,8 @@
 # values-k3d.yaml (development), and the EKS configurations once the Terraform exists.
 
 server:
-  # mock: ballast/replay/mock.py, CPU, for k3d only. vllm: the real engine.
+  # mock: ballast/replay/mock.py, CPU, for k3d only. vllm: the real engine. triton and trtllm:
+  # the engine table only (PLAN.md 2.12), with the vllm block's settings.
   engine: mock
   image: ballast-cpu:dev
   imagePullPolicy: IfNotPresent
@@ -129,6 +130,8 @@ replay:
   # time (the reference run and the same-answers runs, PLAN.md 2.5).
   mode: open
   concurrency: 1
+  # closed only: vllm, triton or trtllm makes it a run of the engine table (ballast/engines.py).
+  engine: ""
   # "development" off a measured session; the report refuses it.
   environment: development
   # Development only: replay the first N seconds of the window.

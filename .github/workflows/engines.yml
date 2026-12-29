@@ -1,0 +1,205 @@
+# The engine table (PLAN.md 2.12) and the tree scorers (2.10) inside an open session, opened
+# with values-eks-coldstart.yaml (no GPU replica at open). Each engine is its own release on its
+# own g6.xlarge, two at a time (the on-demand GPU quota is 8 vCPU); the images are too large to
+# share one node's disk. The scorers run last, alone, since one of their arms is timed on the
+# system node that the replay clients use. Refuses to run without a live session lock.
+name: engines
+
+on:
+  workflow_dispatch:
+    inputs:
+      engines:
+        description: "JSON list: vllm, triton, trtllm"
+        default: '["vllm", "triton", "trtllm"]'
+      levels:
+        description: "In flight, in the order to run (ballast/engines.py LEVELS)"
+        default: "64 4 2 8 1"
+      scorers:
+        description: "Run the tree scorers after the engines"
+        type: boolean
+        default: true
+      environment:
+        type: choice
+        options: [development, measured]
+        default: development
+      capacity:
+        description: "What to buy the GPU nodes as"
+        type: choice
+        options: [on-demand, spot]
+        default: on-demand
+
+concurrency:
+  group: replay
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  BALLAST_STATE_BUCKET: ${{ secrets.BALLAST_STATE_BUCKET }}
+  BALLAST_RESULTS_BUCKET: ${{ secrets.BALLAST_RESULTS_BUCKET }}
+  VALUES: values-eks-coldstart.yaml
+  ENVIRONMENT: ${{ inputs.environment }}
+  CAPACITY: ${{ inputs.capacity }}
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        engine: ${{ fromJSON(inputs.engines) }}
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LEVELS: ${{ inputs.levels }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 13200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v4.3.1
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: The cluster
+        run: |
+          terraform -chdir=deploy/terraform/session init -input=false \
+            -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION" >/dev/null
+          cluster=$(terraform -chdir=deploy/terraform/session output -raw cluster_name)
+          aws eks update-kubeconfig --name "$cluster" --region "$AWS_REGION" >/dev/null
+      - name: The engine, ready
+        run: |
+          # shellcheck source=/dev/null
+          source deploy/versions.env
+          field() { kubectl -n ballast get deploy ballast-server -o jsonpath="$1"; }
+          cpu=$(field '{.metadata.annotations.ballast\.dev/replay-image}')
+          case "$ENGINE" in
+            vllm) image=$(field '{.spec.template.spec.containers[0].image}') ;;
+            triton) image=$TRITON_VLLM_IMAGE ;;
+            trtllm) image=$TRTLLM_IMAGE ;;
+            *) echo "unknown engine $ENGINE" >&2; exit 1 ;;
+          esac
+          echo "CPU_IMAGE=$cpu" >> "$GITHUB_ENV"
+          helm upgrade --install "eng-$ENGINE" deploy/helm/ballast -n ballast \
+            -f "deploy/helm/ballast/$VALUES" --set server.engine="$ENGINE" \
+            --set server.image="$image" --set replay.image="$cpu" --set replay.serviceAccount= \
+            --set server.weights.source=hub --set server.replicas=1 \
+            --set "server.nodeSelector.karpenter\.sh/capacity-type=$CAPACITY"
+          # Up to 50 minutes for EC2 to sell the node, as at open. A server that keeps crashing
+          # will not get better: four restarts and it is given up.
+          for _ in $(seq 300); do
+            ready=$(kubectl -n ballast get deploy "eng-$ENGINE-server" -o jsonpath='{.status.readyReplicas}')
+            [ "$ready" = 1 ] && break
+            restarts=$(kubectl -n ballast get pods -l "app.kubernetes.io/name=eng-$ENGINE-server" \
+              -o jsonpath='{.items[*].status.containerStatuses[0].restartCount}' | awk '{print $1}')
+            [ "${restarts:-0}" -ge 4 ] && break
+            sleep 10
+          done
+          kubectl -n ballast logs "deploy/eng-$ENGINE-server" --tail 40 || true
+          [ "$ready" = 1 ]
+      - name: The levels
+        run: |
+          UPLOAD="s3://$BALLAST_RESULTS_BUCKET/runs" RUN_KEY="$GITHUB_RUN_ID" \
+            bash deploy/eks/engine-levels.sh
+      - name: Keep the files
+        if: always()
+        run: |
+          mkdir -p run
+          aws s3 cp --recursive "s3://$BALLAST_RESULTS_BUCKET/runs/" run/ --exclude '*' \
+            --include "engine-$ENGINE-*-$GITHUB_RUN_ID/*" || true
+          kubectl -n ballast logs "deploy/eng-$ENGINE-server" > run/server.log || true
+          kubectl -n ballast logs "deploy/eng-$ENGINE-server" --previous > run/server-previous.log || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.engine }}-${{ github.run_id }}
+          path: run/
+      - name: Leave no GPU node behind
+        if: always()
+        run: helm uninstall "eng-$ENGINE" -n ballast || true
+
+  scorers:
+    needs: engine
+    # After the engines whatever came of them: a failed engine says nothing about the scorers.
+    if: always() && inputs.scorers
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen --no-dev
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 7200
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.3
+          terraform_wrapper: false
+      - name: A live session, or stop
+        run: uv run ballast session show | tee lock.json && grep -q session_id lock.json
+      - name: Both Jobs
+        run: |
+          terraform -chdir=deploy/terraform/session init -input=false \
+            -backend-config="bucket=$BALLAST_STATE_BUCKET" -backend-config="region=$AWS_REGION" >/dev/null
+          cluster=$(terraform -chdir=deploy/terraform/session output -raw cluster_name)
+          aws eks update-kubeconfig --name "$cluster" --region "$AWS_REGION" >/dev/null
+          # shellcheck source=/dev/null
+          source deploy/versions.env
+          export TRITON_IMAGE CPU_IMAGE UPLOAD RUN_KEY=$GITHUB_RUN_ID
+          CPU_IMAGE=$(kubectl -n ballast get deploy ballast-server -o jsonpath='{.metadata.annotations.ballast\.dev/replay-image}')
+          UPLOAD="s3://$BALLAST_RESULTS_BUCKET/runs"
+          # shellcheck disable=SC2016 # the single quotes name envsubst's variables on purpose
+          envsubst '${TRITON_IMAGE} ${CPU_IMAGE} ${UPLOAD} ${RUN_KEY} ${ENVIRONMENT} ${CAPACITY}' \
+            < deploy/eks/scorers.yaml | kubectl -n ballast apply -f -
+          bad=0
+          for job in "scorers-cpu-$RUN_KEY" "scorers-gpu-$RUN_KEY"; do
+            state=running
+            for _ in $(seq 550); do
+              case "$(kubectl -n ballast get job "$job" -o jsonpath='{.status.succeeded}/{.status.failed}')" in
+                1/*) state=done; break ;;
+                */1) state=failed; break ;;
+              esac
+              sleep 10
+            done
+            kubectl -n ballast logs "job/$job" -c bench --tail 60 || true
+            if [ "$state" != done ]; then
+              echo "$job: $state" >&2
+              kubectl -n ballast logs "job/$job" -c triton --tail 60 >&2 || true
+              bad=1
+            fi
+          done
+          exit "$bad"
+      - name: Keep the files
+        if: always()
+        run: |
+          mkdir -p run
+          aws s3 cp --recursive "s3://$BALLAST_RESULTS_BUCKET/runs/" run/ --exclude '*' \
+            --include "scorers-*-$GITHUB_RUN_ID/*" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scorers-${{ github.run_id }}
+          path: run/
