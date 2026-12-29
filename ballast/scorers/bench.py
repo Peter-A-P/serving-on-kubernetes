@@ -29,6 +29,7 @@ from typing import Any
 import httpx
 import numpy as np
 
+from ballast import cost
 from ballast.scorers import models
 from ballast.scorers.models import Rows
 
@@ -242,9 +243,19 @@ def usd_per_million(per_s: float, usd_per_hour: float) -> float:
     return usd_per_hour / 3600 / per_s * 1e6
 
 
-def table(
-    runs: Sequence[Mapping[str, Any]], on_demand: Mapping[str, float], read_on: str, region: str
-) -> str:
+def price(record: Mapping[str, Any], prices: cost.Prices) -> dict[str, Any]:
+    """A measured run with its machine's on-demand price, as it is committed."""
+    if record["environment"] != "measured":
+        raise ValueError(f"{record['run_id']} is a {record['environment']} run, not a measured one")
+    return {
+        **record,
+        "usd_per_hour": prices.on_demand[record["instance_type"]],
+        "prices_read_on": prices.read_on.isoformat(),
+        "region": prices.region,
+    }
+
+
+def table(runs: Sequence[Mapping[str, Any]]) -> str:
     for r in runs:
         if r["environment"] != "measured":
             raise ValueError(f"{r['run_id']} is a {r['environment']} run; only measured runs count")
@@ -256,7 +267,10 @@ def table(
                 raise ValueError(f"{key} was measured twice; the table takes one run of each")
             cells[key] = (c, str(r["instance_type"]))
     dates = sorted(str(r["started_at_utc"])[:10] for r in runs)
-    machines = sorted({m for _, m in cells.values()})
+    on_demand = {str(r["instance_type"]): float(r["usd_per_hour"]) for r in runs}
+    machines = sorted(on_demand)
+    read_on = ", ".join(sorted({str(r["prices_read_on"]) for r in runs}))
+    region = ", ".join(sorted({str(r["region"]) for r in runs}))
     prices = ", ".join(f"{m} US${on_demand[m]:.4f} an hour" for m in machines)
     lines = [
         f"**The tree scorers, CPU against GPU.** 09's and 17's XGBoost scorers, the same trees in "
@@ -281,12 +295,12 @@ def table(
                 usd = "not priced"
                 if arm != "triton-cpu":
                     # A higher rate is a lower cost: the interval's ends swap.
-                    price = on_demand[machine]
+                    hourly = on_demand[machine]
                     usd = _cell(
                         (
-                            usd_per_million(rate[0], price),
-                            usd_per_million(rate[2], price),
-                            usd_per_million(rate[1], price),
+                            usd_per_million(rate[0], hourly),
+                            usd_per_million(rate[2], hourly),
+                            usd_per_million(rate[1], hourly),
                         )
                     )
                 p99 = "too few calls"

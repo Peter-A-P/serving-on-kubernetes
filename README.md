@@ -103,7 +103,13 @@ parallel first brought that to 26 s (docs/coldstart.md).
 | Handler and spare | 2 | 2 | 2 to 1; 2 to 1 | 717 [705, 729] | 1 of 1046, 0.1% [0.0, 0.5] | 3 of 958, 0.3% [0.1, 0.9] | 5.5 [5.4, 5.6] | 5.6 [5.5, 5.7] | 0 |
 <!-- /report:reclaim -->
 
-**The engines on one card** and **the tree scorers on CPU and GPU** follow in the same shape, each with its interval, its machine and its price date.
+<!-- report:engines -->
+**The engines on one card**: not measured yet.
+<!-- /report:engines -->
+
+<!-- report:scorers -->
+**The tree scorers on CPU and GPU**: not measured yet.
+<!-- /report:scorers -->
 
 ## What this does not do
 

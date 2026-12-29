@@ -19,6 +19,7 @@ from boundary.config import load_config
 from pydantic import BaseModel, ConfigDict
 from smallprint.prompts import PromptStyle, build_prompt
 
+from ballast import engines
 from ballast.replay import schedule as schedule_mod
 from ballast.replay.client import (
     ReplayResult,
@@ -205,6 +206,8 @@ class ClosedHeader(BaseModel):
     concurrency: int
     #: "default" or "invariant" (vLLM's batch-invariant mode), as the server was started.
     kernels: str
+    #: Set, with kind "engine", for a run of the engine table (ballast/engines.py).
+    engine: str | None = None
     requests: int
     served_model: str
     base_url: str
@@ -222,8 +225,10 @@ def closed(
     data_dir: Path,
     timeout_s: float,
     environment: str,
+    engine: str | None = None,
 ) -> ReplayResult:
-    """Every test filing once, in file order, `concurrency` at a time."""
+    """Every test filing once, in file order, `concurrency` at a time. With `engine`, a run of
+    the engine table: that level's filings, after the prompt check."""
     if kernels not in ("default", "invariant"):
         raise ValueError(f"kernels is default or invariant, got {kernels!r}")
     items = test_filings(fetch_items(data_dir / "filings"))
@@ -232,6 +237,8 @@ def closed(
         Scheduled(request_id=f"f{n:03d}", offset_s=0.0, arrival_us=0, filing_id=i.item.item_id)
         for n, i in enumerate(items)
     ]
+    if engine is not None:
+        plan = engines.filings_for(plan, concurrency)
     prompt = build_prompt(PromptStyle.ZERO_SHOT)
 
     def build(item: Scheduled) -> ChatRequest:
@@ -250,25 +257,36 @@ def closed(
     gateway = Gateway(config, project=PROJECT, transport=replay_transport(config))
     header = ClosedHeader(
         run_id=run_id,
+        kind="closed" if engine is None else "engine",
         concurrency=concurrency,
         kernels=kernels,
+        engine=engine,
         requests=len(plan),
         served_model=served_model,
         base_url=base_url,
         environment=environment,
     )
     (out_dir / "run.json").write_text(header.model_dump_json(indent=2) + "\n")
-    result = asyncio.run(
-        closed_loop(
+
+    async def go() -> ReplayResult:
+        if engine is not None:
+            first = Scheduled(
+                request_id="check", offset_s=0.0, arrival_us=0, filing_id=engines.PROMPT_FILING
+            )
+            engines.check_prompt(
+                await gateway.achat_stream(build(first), purpose="engine:check", run_id=run_id)
+            )
+        return await closed_loop(
             gateway,
             plan,
             build,
             concurrency=concurrency,
             run_id=run_id,
-            purpose=f"closed:{kernels}:{concurrency}",
+            purpose=f"closed:{engine or kernels}:{concurrency}",
             timeout_s=timeout_s,
         )
-    )
+
+    result = asyncio.run(go())
     with (out_dir / "records.jsonl").open("w", encoding="utf-8") as fh:
         for record in result.records:
             fh.write(record.model_dump_json() + "\n")

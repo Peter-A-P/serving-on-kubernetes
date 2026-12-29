@@ -122,13 +122,16 @@ def _run(**over: Any) -> dict[str, Any]:
         "environment": "measured",
         "started_at_utc": "2026-12-30T00:00:00",
         "instance_type": "t3.large",
+        "usd_per_hour": 3.6,
+        "prices_read_on": "2026-12-30",
+        "region": "us-east-1",
         "cells": [{**cell, "arm": a} for a in ("onnxruntime", "triton-cpu")],
         **over,
     }
 
 
 def test_the_table_prices_the_cpu_and_leaves_the_control_unpriced() -> None:
-    text = bench.table([_run()], {"t3.large": 3.6}, "2026-12-30", "us-east-1")
+    text = bench.table([_run()])
     rows = [line for line in text.splitlines() if line.startswith("| 17's")]
     assert rows[0].endswith("| 1.00 [1.00, 1.00] |")
     assert rows[1].endswith("| not priced |")
@@ -137,9 +140,9 @@ def test_the_table_prices_the_cpu_and_leaves_the_control_unpriced() -> None:
 
 def test_development_runs_and_repeats_are_refused() -> None:
     with pytest.raises(ValueError, match="only measured"):
-        bench.table([_run(environment="development")], {"t3.large": 1}, "d", "r")
+        bench.table([_run(environment="development")])
     with pytest.raises(ValueError, match="twice"):
-        bench.table([_run(), _run()], {"t3.large": 1}, "d", "r")
+        bench.table([_run(), _run()])
 
 
 def test_triton_gets_one_model_per_device(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

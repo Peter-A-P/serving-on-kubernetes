@@ -243,6 +243,9 @@ def closed_cmd(
     environment: str = typer.Option("development", help="'measured' only inside a session."),
     data_dir: Path = typer.Option(Path("data")),
     upload: str | None = typer.Option(None, help="s3://bucket/prefix for the run's files."),
+    engine: str | None = typer.Option(
+        None, help="An engine-table run (ballast/engines.py): vllm, triton or trtllm."
+    ),
 ) -> None:
     """Every test filing once, closed loop: the reference run and the same-answers runs."""
     from ballast.replay.run import closed
@@ -257,6 +260,7 @@ def closed_cmd(
         data_dir=data_dir,
         timeout_s=timeout_s,
         environment=environment,
+        engine=engine,
     )
     if upload is not None:
         from ballast.replay.upload import upload_run
@@ -719,7 +723,45 @@ def report_cmd(
         body = answers.table(answers.read_all(closed), headline.read_all(replays))
         text = report.fill(text, "answers", body)
         typer.echo(f"answers: {closed}")
+    if any((results / "engines").glob("*.json")):
+        from ballast import engines
+
+        text = report.fill(text, "engines", engines.table(engines.read_all(results / "engines")))
+        typer.echo(f"engines: {results / 'engines'}")
+    if any((results / "scorers").glob("*.json")):
+        from ballast.scorers import bench
+
+        runs = [
+            json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((results / "scorers").glob("*.json"))
+        ]
+        text = report.fill(text, "scorers", bench.table(runs))
+        typer.echo(f"scorers: {results / 'scorers'}")
     readme.write_text(text, encoding="utf-8")
+
+
+@app.command("extract-single")
+def extract_single_cmd(
+    runs: list[Path] = typer.Argument(..., help="Engine and scorer run directories"),
+    prices: Path = typer.Option(..., help="The run day's price file (prices/<date>.json)"),
+    results: Path = typer.Option(Path("results")),
+    data_dir: Path = typer.Option(Path("data")),
+) -> None:
+    """Reduce engine runs to results/engines/ and scorer runs to results/scorers/."""
+    from ballast import engines
+    from ballast.requests.filings import fetch_items, test_filings
+    from ballast.scorers import bench
+
+    price_file = cost_mod.Prices.model_validate_json(prices.read_text(encoding="utf-8"))
+    items = test_filings(fetch_items(data_dir / "filings"))
+    for run in runs:
+        scorers = run / "scorers.json"
+        if scorers.is_file():
+            record = bench.price(json.loads(scorers.read_text(encoding="utf-8")), price_file)
+            path = engines.write(record, results / "scorers")
+        else:
+            path = engines.write(engines.extract(run, price_file, items), results / "engines")
+        typer.echo(str(path))
 
 
 scorers_app = typer.Typer(no_args_is_help=True, help="The tree scorers (ballast/scorers).")
