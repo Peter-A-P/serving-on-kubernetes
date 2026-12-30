@@ -266,7 +266,8 @@ def table(runs: Sequence[Mapping[str, Any]]) -> str:
             if key in cells:
                 raise ValueError(f"{key} was measured twice; the table takes one run of each")
             cells[key] = (c, str(r["instance_type"]))
-    dates = sorted(str(r["started_at_utc"])[:10] for r in runs)
+    dates = sorted({str(r["started_at_utc"])[:10] for r in runs})
+    when = dates[0] if len(dates) == 1 else f"{dates[0]} to {dates[-1]}"
     on_demand = {str(r["instance_type"]): float(r["usd_per_hour"]) for r in runs}
     machines = sorted(on_demand)
     read_on = ", ".join(sorted({str(r["prices_read_on"]) for r in runs}))
@@ -274,7 +275,7 @@ def table(runs: Sequence[Mapping[str, Any]]) -> str:
     prices = ", ".join(f"{m} US${on_demand[m]:.4f} an hour" for m in machines)
     lines = [
         f"**The tree scorers, CPU against GPU.** 09's and 17's XGBoost scorers, the same trees in "
-        f"every row, in {region}, {dates[0]} to {dates[-1]}; on-demand prices of {read_on}: "
+        f"every row, in {region}, {when}; on-demand prices of {read_on}: "
         f"{prices}. One caller, one call at a time; rows drawn by seed from each model's own "
         f"split thresholds, not transactions. Mean over {BLOCKS} blocks of a block's p50, p99 "
         f"and rate, with a 95% bootstrap interval over blocks. US$ per million is the whole "
