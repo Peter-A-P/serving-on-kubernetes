@@ -2,7 +2,9 @@
 # Drive one measured session from the laptop through gh (AWS only from Actions):
 # open with $OPEN_VALUES, run each "CONF WINDOW VALUES INSTALL P [MODE CONC]" line from $PLAN in order,
 # and always close. A line "engines" runs the engine table and the tree scorers instead
-# (engines.yml; open with values-eks-coldstart.yaml). Logs to stdout.
+# (engines.yml; open with values-eks-coldstart.yaml); "engines ["triton"] false" runs the engines
+# listed, and no scorers. A line "wait RUN" waits for a run already started. OPEN_RUN takes over a
+# session that an earlier driver opened. Logs to stdout.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 R=$(gh repo view --json nameWithOwner -q .nameWithOwner)
@@ -37,18 +39,30 @@ opened=$(date +%s)
 id=${OPEN_RUN:-}
 [ -n "$id" ] || id=$(dispatch session.yml -f action=open -f estimate_usd="$ESTIMATE" -f purpose="$PURPOSE" -f hours="$HOURS" -f values="$OPEN_VALUES")
 log "open run $id"
+# A session taken over started when its open did: the lock runs from there.
+if [ -n "${OPEN_RUN:-}" ]; then
+  opened=$(date -d "$(gh run view "$OPEN_RUN" -R "$R" --json createdAt -q .createdAt)" +%s) || exit 1
+fi
 if ! watch "$id"; then log "open failed; the open undoes itself"; exit 1; fi
 trap close EXIT
 while read -r conf window values install p mode conc; do
   [ -z "$conf" ] && continue
+  if [ "$conf" = wait ]; then
+    log "waiting for run $window"
+    watch "$window" || log "run $window FAILED in part: see the run"
+    continue
+  fi
   # Never start a run the lock cannot cover: a replay is an hour and a quarter with its
-  # install, the engines and scorers about two and a half hours, four allowed.
+  # install, the engines and scorers about two and a half hours, four allowed; engines named
+  # on the line, two at a time at most, two hours.
   need=4800; [ "$conf" = engines ] && need=14400
+  [ "$conf" = engines ] && [ -n "$window" ] && need=7200
   if [ $(( $(date +%s) - opened + need )) -gt $(( HOURS * 3600 - 1200 )) ]; then
     log "not starting $conf $window p $p: the lock would expire"; continue
   fi
   if [ "$conf" = engines ]; then
-    id=$(dispatch engines.yml -f environment=measured)
+    id=$(dispatch engines.yml -f environment=measured ${window:+-f engines="$window"} \
+      ${values:+-f scorers="$values"})
     log "engines and scorers: run $id"
     watch "$id" || log "engines FAILED in part: see the run"
     continue
