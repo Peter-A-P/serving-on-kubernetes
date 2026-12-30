@@ -1,8 +1,25 @@
 # The engines on one card, and the tree scorers
 
 How the engine table and the scorer table are measured (PLAN.md 2.12 and 2.10). The tables are
-in the README, filled by `ballast report`. Neither had been run when this was written
-(2026-12-29).
+in the README, filled by `ballast report`. Both were measured in one session on 2026-12-30.
+
+## What came out
+
+**The three engines are nearly the same on this card.** Against vLLM's rate, Triton's was 1.00 to
+1.03 and TensorRT-LLM's 0.97 to 1.00, with no failed request in any run and the share of fully
+right answers within a point or so. Triton's lead cannot be credited to Triton: its image carries a
+newer vLLM.
+
+**No engine makes one card fast enough under load.** Each answers 94 to 96% of requests inside the
+4.95 s target at one in flight and 0 to 1% at four. The largest difference is at two, where an
+answer takes almost exactly the target: 58% [51, 64] for vLLM, 62% [56, 68] for Triton and 34%
+[29, 41] for TensorRT-LLM. There, 3% of speed moves many answers across the line.
+
+**The tree scorers cross over with the size of the call.** At one row a call ONNX Runtime on the
+CPU is quicker and costs about a twentieth (09's model) and a seventieth (17's) of the L4 per
+score. At 64 rows the CPU is still the cheaper, narrowly for 09's. At 1,024 the L4 costs about an
+eighth (09's) and a quarter (17's) as much. A scorer that answers one transaction at a time has no
+use for the card; one that scores a backlog does.
 
 ## The engines
 
@@ -63,7 +80,8 @@ trees), both XGBoost models exported to ONNX (docs/data.md):
 FIL does not read ONNX, so `ballast/scorers/models.py` writes the same trees in XGBoost's own
 JSON. The benchmark compares 4,096 scores with ONNX Runtime's before it times anything and
 stops at a difference over 1e-4, the tolerance 09 set for its own export. In the smoke test on
-2026-12-29 (GitHub run 52636684601, Triton on the runner's CPU) the largest was 3.4e-6.
+2026-12-29 (GitHub run 52636684601, Triton on the runner's CPU) the largest was 3.4e-6, and in the
+measured runs 2.9e-6.
 
 The rows are drawn by seed from each model's own split thresholds, or the next number below
 one, so every split can go either way. They are not transactions, and the table says nothing
@@ -89,7 +107,9 @@ PLAN="engines" powershell -File tools/awake.ps1 tools/drive_session.sh > engines
 
 It dispatches `engines.yml`: each engine is a separate release on its own machine, two at a
 time (the on-demand quota is 8 vCPU), then the scorers. An engine that restarts twice is
-given up and the others go on; its server log is kept with the run. Afterwards, with the
+given up and the others go on; its server log is kept with the run. The session of 2026-12-30
+took three runs of the workflow: 52645522770 (vLLM and the scorers), 52667443996 (TensorRT-LLM)
+and 52671781371 (Triton), after the failures described above. Afterwards, with the
 artifacts downloaded and the day's `prices` file committed:
 
 ```

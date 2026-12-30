@@ -403,6 +403,8 @@ gateway. The method is in `docs/engines.md`; what changed from the plan:
   own code, and a run whose server counts a different prompt length is refused.
 - **Triton's vLLM gets 0.8 of the card, not 0.9** (amended 2026-12-30, before any Triton result):
   Triton holds 3.2 GiB of its own, and vLLM would not start on 0.9.
+- **TensorRT-LLM runs with FlashInfer attention** (amended 2026-12-30, before any TensorRT-LLM
+  result): its default stops on an L4 at this model's 512-wide attention heads.
 
 ## 3. Data
 
@@ -652,7 +654,7 @@ Whichever produces the clearest evidence becomes `docs/rejected.md`.
 - [x] The cold-start table, five intervals, at least two cache arms, ten starts each
 - [x] The reclaim table: at least the handler against no handler
 - [x] The break-even curve, A against C, with the crossing rate and its interval (2026-12-26: no crossing between 0.25 and 2.49 requests a second; A is the cheaper at all three levels)
-- [ ] The engine table on one L4; the scorer table on CPU and GPU
+- [x] The engine table on one L4; the scorer table on CPU and GPU (2026-12-30)
 - [ ] Minutes from `terraform apply` to the first correct answer; zero billable tagged resources after every session, checked
 - [ ] `docs/deploy.md` reproduces it from an empty account
 - [ ] serving.peterparker.ca live with the results page

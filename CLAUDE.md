@@ -5,7 +5,7 @@ replaying a public production LLM traffic trace against small published fine-tun
 Kubernetes cluster that scales itself and on one machine left on, and measuring cost per
 correct answer, user latency, cold start, recovery from a spot reclaim, and whether answers
 change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
-[docs/architecture.md](docs/architecture.md). Status (2026-12-26): built and public; cold start, reclaim, the headline (A to D on three windows), the break-even and same answers measured. What is left is in "Where it stands" below.
+[docs/architecture.md](docs/architecture.md). Status (2026-12-30): built and public; every table in the README is measured. What is left is in "Where it stands" below.
 
 ## Read first
 
@@ -15,7 +15,7 @@ change under load. The plan is in [PLAN.md](PLAN.md); the diagrams in
 - `docs/data.md`, `docs/deploy.md`, `docs/coldstart.md`, `docs/reclaim.md`, `docs/engines.md`
   and `docs/cost.md` once they exist.
 
-## Where it stands (2026-12-29)
+## Where it stands (2026-12-30)
 
 Update this section whenever a session closes or a piece of work lands, so a new session
 starts with the whole picture.
@@ -38,18 +38,17 @@ starts with the whole picture.
   throughput; nothing in the run records proves the setting reached the server beyond the
   throughput drop. Worth a line in the write-up and a check of vLLM's batch-invariance
   requirements on the L4 before `docs/rejected.md` leans on it.
-
-**Built and not yet run** (2026-12-29, docs/engines.md): the engine table (`ballast/engines.py`,
-`engines.yml`) and the scorer table (`ballast/scorers/`). `scorers-smoke` passed against a real
-Triton on a runner's CPU; the engines have never been started, since they need a GPU.
+- The engine table and the scorer table, one session on 2026-12-30 (`results/engines/`,
+  `results/scorers/`, docs/engines.md). Rate against vLLM: Triton 1.00 to 1.03, TensorRT-LLM 0.97
+  to 1.00; no engine is inside the target for more than 3% of requests from four in flight. Tree
+  scorers: the CPU is cheaper up to 64 rows a call, the L4 from 1,024.
 
 **Next, in order:**
 
-1. One session for both tables (docs/engines.md, "Running it"), about US$5, then
-   `ballast extract-single` and `ballast report`.
-2. Minutes from `terraform apply` to the first correct answer; the results site; `v0.1.0`.
+1. Minutes from `terraform apply` to the first correct answer; the results site; `v0.1.0`.
 
-**Spend:** US$94.49 tagged as of 2026-12-29 (Cost Explorer lags about a day). Cap US$140, enforced by `session open`. Check with
+**Spend:** US$94.49 tagged as of 2026-12-30 04:49 UTC, which does not yet show the session of that
+day, estimated at US$6 to 7 (Cost Explorer lags about a day). Cap US$140, enforced by `session open`. Check with
 Actions, `spend`.
 
 **How a session is run and processed:** `tools/drive_session.sh` under `tools/awake.ps1`
@@ -68,6 +67,10 @@ commit results and README together, push.
 - EC2 is at times short of on-demand g6.xlarge: two opens on 2026-12-25 failed on it (undone
   clean). The open now waits 50 minutes and the cluster asks in five zones (docs/deploy.md section 6).
   Run 51788337333 is mixed C and A for the same reason and is never extracted.
+- The engines' first starts failed (2026-12-30): Triton's vLLM at 0.9 of the card, Triton's prompt
+  two tokens short, TensorRT-LLM's default attention on an L4. Fixed inside the open session; the
+  driver can take one over (`OPEN_RUN`, a `wait RUN` line) and `engines.yml` can run one engine
+  beside another (`alongside`).
 - A replay now refuses to start while the server's rollout is unfinished (replay.yml).
 - A's second run on the busiest was billed for two idle machines the D replay before it had
   left up (US$0.95, not 0.82); A now pays only for machines that held its server (`cost.serving`).
