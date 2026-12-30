@@ -54,9 +54,9 @@ while read -r conf window values install p mode conc; do
   fi
   # Never start a run the lock cannot cover: a replay is an hour and a quarter with its
   # install, the engines and scorers about two and a half hours, four allowed; engines named
-  # on the line, two at a time at most, two hours.
+  # on the line, two at a time at most, an hour and a half (25 minutes to start, 45 of levels).
   need=4800; [ "$conf" = engines ] && need=14400
-  [ "$conf" = engines ] && [ -n "$window" ] && need=7200
+  [ "$conf" = engines ] && [ -n "$window" ] && need=5400
   if [ $(( $(date +%s) - opened + need )) -gt $(( HOURS * 3600 - 1200 )) ]; then
     log "not starting $conf $window p $p: the lock would expire"; continue
   fi
