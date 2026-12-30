@@ -1,0 +1,124 @@
+{
+  "read_on": "2026-12-30",
+  "region": "us-east-1",
+  "on_demand": {
+    "g6.xlarge": 0.8048,
+    "g6.2xlarge": 0.9776,
+    "t3.large": 0.0832,
+    "t3a.large": 0.0752
+  },
+  "spot": [
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1a",
+      "at": "2026-12-29T19:00:00Z",
+      "usd_per_hour": 0.731
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1a",
+      "at": "2026-12-30T03:00:00Z",
+      "usd_per_hour": 0.7303
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-29T20:00:00Z",
+      "usd_per_hour": 0.7224
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-30T04:00:00Z",
+      "usd_per_hour": 0.7215
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-29T21:00:00Z",
+      "usd_per_hour": 0.7579
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-30T03:00:00Z",
+      "usd_per_hour": 0.7514
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1d",
+      "at": "2026-12-29T22:00:00Z",
+      "usd_per_hour": 0.7339
+    },
+    {
+      "instance_type": "g6.2xlarge",
+      "zone": "us-east-1f",
+      "at": "2026-12-30T00:00:00Z",
+      "usd_per_hour": 0.5716
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1a",
+      "at": "2026-12-29T20:00:00Z",
+      "usd_per_hour": 0.6182
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-29T21:00:00Z",
+      "usd_per_hour": 0.6776
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1b",
+      "at": "2026-12-30T03:00:00Z",
+      "usd_per_hour": 0.6779
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-29T16:00:00Z",
+      "usd_per_hour": 0.6696
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1c",
+      "at": "2026-12-30T01:00:00Z",
+      "usd_per_hour": 0.67
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1d",
+      "at": "2026-12-29T19:00:00Z",
+      "usd_per_hour": 0.6353
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1d",
+      "at": "2026-12-30T03:00:00Z",
+      "usd_per_hour": 0.6317
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1f",
+      "at": "2026-12-30T00:00:00Z",
+      "usd_per_hour": 0.6652
+    },
+    {
+      "instance_type": "g6.xlarge",
+      "zone": "us-east-1f",
+      "at": "2026-12-30T03:00:00Z",
+      "usd_per_hour": 0.6648
+    }
+  ],
+  "eks_per_hour": 0.1,
+  "ipv4_per_hour": 0.005,
+  "gp3_per_gib_month": 0.08,
+  "sources": {
+    "on_demand": "AWS Price List API, read 2026-12-30",
+    "spot": "EC2 DescribeSpotPriceHistory, Linux/UNIX",
+    "eks": "aws.amazon.com/eks/pricing, standard support, read 2026-11-07",
+    "ipv4": "aws.amazon.com/vpc/pricing, public IPv4, read 2026-12-19",
+    "gp3": "aws.amazon.com/ebs/pricing, us-east-1, read 2026-12-19"
+  }
+}
