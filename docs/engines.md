@@ -17,8 +17,12 @@ The same weights, 06's 2B in bf16, on one g6.xlarge (L4) under three servers:
 The images are pinned by digest in `deploy/versions.env`. Triton ships no image with vLLM
 0.30.0; 26.10 is the nearest, so the gap between the first two rows is the server and one
 minor version of vLLM together. All three get the same context length (10,240), batch ceiling
-(64), type, and prefix cache on, read from one set of chart values. The share of the card, 0.9,
-means the whole card to vLLM and what the weights leave free to TensorRT-LLM.
+(64), type, and prefix cache on, read from one set of chart values.
+
+The share of the card differs. vLLM gets 0.9 of it. TensorRT-LLM gets 0.9 of what the weights
+leave free. Triton's vLLM gets 0.8: on 2026-12-30 Triton already held 3.2 of the 22 GiB when the
+vLLM inside it started, and at 0.9 that vLLM refused to start (GitHub run 52645522770). So Triton
+has less room for its prefix cache, which is part of what serving through it costs on this card.
 
 **What is measured.** The question is how many requests a second the card answers inside the
 4.95 s target. On the L4, vLLM alone is inside it for 97% of requests at one in flight and 1%

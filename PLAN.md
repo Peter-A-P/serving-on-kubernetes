@@ -401,6 +401,8 @@ gateway. The method is in `docs/engines.md`; what changed from the plan:
   705 at 64.
 - **One prompt check before each run's clock**: the engines tokenise the chat template in their
   own code, and a run whose server counts a different prompt length is refused.
+- **Triton's vLLM gets 0.8 of the card, not 0.9** (amended 2026-12-30, before any Triton result):
+  Triton holds 3.2 GiB of its own, and vLLM would not start on 0.9.
 
 ## 3. Data
 

@@ -38,6 +38,10 @@ server:
     # VLLM_BATCH_INVARIANT=1 (PLAN.md 2.5); off is what a team would deploy.
     batchInvariant: false
     extraArgs: []
+  # The engine table's Triton (PLAN.md 2.12). Its server held 3.2 of the L4's 22 GiB before the
+  # vLLM inside it started, on 2026-12-30, and at 0.9 that vLLM refused to start.
+  triton:
+    gpuMemoryUtilization: "0.8"
   # Where the weights come from (PLAN.md 2.8, the cold-start arms). "" is vLLM fetching them
   # itself from the hub at the pinned revision. hub, s3 and disk put them in /weights first,
   # in an init container on the CPU image (`ballast coldstart fetch`), and vLLM loads that

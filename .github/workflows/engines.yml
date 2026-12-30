@@ -110,6 +110,9 @@ jobs:
             restarts=$(kubectl -n ballast get pods -l "app.kubernetes.io/name=eng-$ENGINE-server" \
               -o jsonpath='{.items[*].status.containerStatuses[0].restartCount}' | awk '{print $1}')
             [ "${restarts:-0}" -ge 4 ] && break
+            # Triton's frontend stays up after its model has failed, so it never restarts.
+            kubectl -n ballast logs "deploy/eng-$ENGINE-server" 2>/dev/null |
+              grep -q "Failed to initialize Python stub" && break
             sleep 10
           done
           kubectl -n ballast logs "deploy/eng-$ENGINE-server" --tail 40 || true

@@ -54,7 +54,9 @@ def test_triton_gives_its_vllm_the_settings_of_ours() -> None:
     model = json.loads(data["model.json"])
     assert model["max_model_len"] == int(_vllm_flag("--max-model-len"))
     assert model["max_num_seqs"] == int(_vllm_flag("--max-num-seqs"))
-    assert model["gpu_memory_utilization"] == float(_vllm_flag("--gpu-memory-utilization"))
+    # Triton itself holds 3.2 of the card's 22.03 GiB, and vLLM will not start on a share that
+    # is not free.
+    assert 0.75 <= model["gpu_memory_utilization"] <= (22.03 - 3.2) / 22.03
     assert model["dtype"] == _vllm_flag("--dtype")
     assert model["enable_prefix_caching"] is True
     probe = pod["containers"][0]["readinessProbe"]["httpGet"]["path"]

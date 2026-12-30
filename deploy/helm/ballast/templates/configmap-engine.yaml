@@ -1,7 +1,8 @@
 {{- /*
 How Triton and TensorRT-LLM are started for the engine table (PLAN.md 2.12), with the settings
-vLLM gets on its command line (templates/deployment.yaml): the same context length, share of the
-card, batch ceiling, type and prefix cache, read from the same values so they cannot drift.
+vLLM gets on its command line (templates/deployment.yaml): the same context length, batch
+ceiling, type and prefix cache, read from the same values so they cannot drift. Triton's share of
+the card is its own value, smaller than vLLM's (values.yaml says why).
 */ -}}
 {{- $s := .Values.server -}}
 {{- $v := $s.vllm -}}
@@ -42,7 +43,7 @@ data:
     backend: "vllm"
     instance_group [{ count: 1 kind: KIND_MODEL }]
   model.json: |
-    {{ dict "model" "/weights" "max_model_len" (int $v.maxModelLen) "gpu_memory_utilization" (float64 $v.gpuMemoryUtilization) "seed" (int $v.seed) "enable_prefix_caching" true "dtype" "bfloat16" "max_num_seqs" (int $v.maxNumSeqs) "generation_config" "auto" | toJson }}
+    {{ dict "model" "/weights" "max_model_len" (int $v.maxModelLen) "gpu_memory_utilization" (float64 $s.triton.gpuMemoryUtilization) "seed" (int $v.seed) "enable_prefix_caching" true "dtype" "bfloat16" "max_num_seqs" (int $v.maxNumSeqs) "generation_config" "auto" | toJson }}
 {{- else }}
   start.sh: |
     set -euo pipefail
