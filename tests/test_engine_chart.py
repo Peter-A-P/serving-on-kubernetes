@@ -63,10 +63,9 @@ def test_triton_gives_its_vllm_the_settings_of_ours() -> None:
     assert probe == "/health/ready"
 
 
-@pytest.mark.parametrize("engine", ["triton", "trtllm"])
-def test_the_other_engines_write_the_space_vllm_writes(engine: str, tmp_path: Path) -> None:
+def test_triton_writes_the_space_vllm_writes(tmp_path: Path) -> None:
     """The start script's own Python, run on a template."""
-    data, _ = _engine(engine)
+    data, _ = _engine("triton")
     assert "/tmp/chat_template.jinja" in data["start.sh"].split("\nPY\n")[1]
     script = re.search(r"<<'PY'\n(.*?)\nPY\n", data["start.sh"], re.S)
     assert script

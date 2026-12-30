@@ -39,9 +39,9 @@ the other two have been read, so no engine is served its prompts from its own ca
 
 **The same prompt.** Each server renders the chat template and tokenises it in its own code.
 vLLM's hands the template each message as a list of parts, and for a list the template writes a
-space after the system message; Triton's hands it a string, for which it does not. The start
-scripts of Triton and TensorRT-LLM write the space for a string too, which makes the text and the
-tokens the same as vLLM's (compared on one filing with the model's own tokenizer, 2026-12-30).
+space after the system message; Triton's hands it a string, for which it does not. Triton's start
+script writes the space for a string too, which makes the text and the tokens the same as vLLM's
+(compared on one filing with the model's own tokenizer, 2026-12-30). TensorRT-LLM needs nothing.
 Every run then asks about one filing before its clock starts and stops unless the server counts
 3,453 prompt tokens, vLLM's count in every run so far (`ballast/engines.py`). That check stopped
 Triton's first run at 3,451: the script had also removed the template's start token, on the wrong
