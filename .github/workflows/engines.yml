@@ -27,9 +27,13 @@ on:
         type: choice
         options: [on-demand, spot]
         default: on-demand
+      alongside:
+        description: "Do not wait for a run in progress: one engine beside one other, never beside a replay or the scorers"
+        type: boolean
+        default: false
 
 concurrency:
-  group: replay
+  group: ${{ inputs.alongside && 'engine-alongside' || 'replay' }}
   cancel-in-progress: false
 
 permissions:
