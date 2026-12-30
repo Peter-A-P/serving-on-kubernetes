@@ -4,6 +4,21 @@ vLLM gets on its command line (templates/deployment.yaml): the same context leng
 ceiling, type and prefix cache, read from the same values so they cannot drift. Triton's share of
 the card is its own value, smaller than vLLM's (values.yaml says why).
 */ -}}
+{{- define "ballast.sameprompt" -}}
+# vLLM's chat server hands the template each message as a list of parts, and for a list the
+# template writes a space after the system message. These servers hand it a string, for which it
+# does not: one token fewer. This writes the space for a string too, and the prompts are then
+# the same tokens. The run checks the length before its clock starts (ballast/engines.py).
+python3 - <<'PY'
+from pathlib import Path
+old = "{{ "{{- messages[0]['content'] | trim -}}" }}"
+new = "{{ "{{- messages[0]['content'] | trim + ' ' -}}" }}"
+text = Path("/weights/chat_template.jinja").read_text(encoding="utf-8")
+if text.count(old) != 1:
+    raise SystemExit("the chat template does not write the system message once")
+Path("/tmp/chat_template.jinja").write_text(text.replace(old, new), encoding="utf-8")
+PY
+{{- end -}}
 {{- $s := .Values.server -}}
 {{- $v := $s.vllm -}}
 {{- if has $s.engine (list "triton" "trtllm") }}
@@ -25,17 +40,7 @@ data:
     mkdir -p "$model/1"
     cp /opt/ballast/config.pbtxt "$model/config.pbtxt"
     cp /opt/ballast/model.json "$model/1/model.json"
-    # Triton renders the chat template to text and vLLM then tokenises that text, adding the
-    # start token the template has already written. Without this the model reads two. The run
-    # checks the prompt's length before its clock starts (ballast/engines.py).
-    python3 - <<'PY'
-    from pathlib import Path
-    line = "{{ "{{- bos_token -}}" }}\n"
-    text = Path("/weights/chat_template.jinja").read_text(encoding="utf-8")
-    if text.count(line) != 1:
-        raise SystemExit("the chat template does not write the start token once")
-    Path("/tmp/chat_template.jinja").write_text(text.replace(line, ""), encoding="utf-8")
-    PY
+{{ include "ballast.sameprompt" . | indent 4 }}
     cd /opt/tritonserver/python/openai
     exec python3 openai_frontend/main.py --model-repository /tmp/models --tokenizer /weights \
       --backend vllm --openai-port {{ $s.port }} --chat-template /tmp/chat_template.jinja
@@ -48,7 +53,8 @@ data:
   start.sh: |
     set -euo pipefail
     nvidia-smi || true
-    exec trtllm-serve /weights --host 0.0.0.0 --port {{ $s.port }} --no-telemetry \
+{{ include "ballast.sameprompt" . | indent 4 }}
+    exec trtllm-serve /weights --chat_template /tmp/chat_template.jinja --host 0.0.0.0 --port {{ $s.port }} --no-telemetry \
       --served_model_name {{ $s.servedModel }} --config /opt/ballast/config.yaml
   config.yaml: |
     # A prompt is read in one step at most this long, so it must hold the longest.

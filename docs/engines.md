@@ -38,10 +38,14 @@ the comparison is paired by filing. The order of the runs keeps a third from com
 the other two have been read, so no engine is served its prompts from its own cache.
 
 **The same prompt.** Each server renders the chat template and tokenises it in its own code.
-Triton's frontend renders it to text and hands that to vLLM, which adds a start token the
-template has already written, so the model would read two. The start script removes the
-template's. Every run then asks about one filing before its clock starts and stops unless the
-server counts 3,453 prompt tokens, vLLM's count in every run so far (`ballast/engines.py`).
+vLLM's hands the template each message as a list of parts, and for a list the template writes a
+space after the system message; Triton's hands it a string, for which it does not. The start
+scripts of Triton and TensorRT-LLM write the space for a string too, which makes the text and the
+tokens the same as vLLM's (compared on one filing with the model's own tokenizer, 2026-12-30).
+Every run then asks about one filing before its clock starts and stops unless the server counts
+3,453 prompt tokens, vLLM's count in every run so far (`ballast/engines.py`). That check stopped
+Triton's first run at 3,451: the script had also removed the template's start token, on the wrong
+belief that vLLM 0.31 would add a second one.
 
 **What the intervals cover.** Requests, by bootstrap, in one run of each level. They do not
 cover a second machine or a second day.

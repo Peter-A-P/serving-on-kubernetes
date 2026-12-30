@@ -63,19 +63,23 @@ def test_triton_gives_its_vllm_the_settings_of_ours() -> None:
     assert probe == "/health/ready"
 
 
-def test_triton_drops_the_start_token_the_template_writes(tmp_path: Path) -> None:
+@pytest.mark.parametrize("engine", ["triton", "trtllm"])
+def test_the_other_engines_write_the_space_vllm_writes(engine: str, tmp_path: Path) -> None:
     """The start script's own Python, run on a template."""
-    data, _ = _engine("triton")
+    data, _ = _engine(engine)
+    assert "/tmp/chat_template.jinja" in data["start.sh"].split("\nPY\n")[1]
     script = re.search(r"<<'PY'\n(.*?)\nPY\n", data["start.sh"], re.S)
     assert script
     source, out = tmp_path / "in.jinja", tmp_path / "out.jinja"
     code = script[1].replace("/weights/chat_template.jinja", source.as_posix())
     code = code.replace("/tmp/chat_template.jinja", out.as_posix())
-    source.write_text("{%- set a = 1 -%}\n{{- bos_token -}}\n{{ a }}\n", encoding="utf-8")
+    head, tail = "{{- bos_token -}}\n", "\n{{ a }}\n"
+    source.write_text(head + "{{- messages[0]['content'] | trim -}}" + tail, encoding="utf-8")
     exec(code, {})
-    assert out.read_text(encoding="utf-8") == "{%- set a = 1 -%}\n{{ a }}\n"
+    written = out.read_text(encoding="utf-8")
+    assert written == head + "{{- messages[0]['content'] | trim + ' ' -}}" + tail
     source.write_text("{{ a }}\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="start token"):
+    with pytest.raises(SystemExit, match="system message"):
         exec(code, {})
 
 
