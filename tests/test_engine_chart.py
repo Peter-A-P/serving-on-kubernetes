@@ -86,6 +86,7 @@ def test_trtllm_reads_the_same_limits_and_sends_no_telemetry() -> None:
     assert config["max_batch_size"] == int(_vllm_flag("--max-num-seqs"))
     assert config["dtype"] == _vllm_flag("--dtype")
     assert config["kv_cache_config"]["enable_block_reuse"] is True
+    assert config["attn_backend"] == "FLASHINFER"  # the default cannot serve this model on an L4
     assert "--no-telemetry" in data["start.sh"]
     assert pod["containers"][0]["readinessProbe"]["httpGet"]["path"] == "/health"
 

@@ -24,6 +24,12 @@ leave free. Triton's vLLM gets 0.8: on 2026-12-30 Triton already held 3.2 of the
 vLLM inside it started, and at 0.9 that vLLM refused to start (GitHub run 52645522770). So Triton
 has less room for its prefix cache, which is part of what serving through it costs on this card.
 
+**TensorRT-LLM's attention code.** With its default for this model, `attn_backend: TRTLLM`, 1.3.0
+loaded the weights on the L4 and then stopped in its warm-up, on every start: "Head size 512 is
+not supported by MMHA" (GitHub run 52645522770). Gemma 4's full-attention layers have heads 512
+wide. The chart now asks for `FLASHINFER`, which 1.3.0's Gemma 4 code sends to a different kernel
+on cards before Blackwell.
+
 **What is measured.** The question is how many requests a second the card answers inside the
 4.95 s target. On the L4, vLLM alone is inside it for 97% of requests at one in flight and 1%
 at eight, so the levels are 1, 2, 4 and 8, and 64 for the most each engine can push through.
@@ -78,7 +84,7 @@ PLAN="engines" powershell -File tools/awake.ps1 tools/drive_session.sh > engines
 ```
 
 It dispatches `engines.yml`: each engine is a separate release on its own machine, two at a
-time (the on-demand quota is 8 vCPU), then the scorers. An engine that restarts four times is
+time (the on-demand quota is 8 vCPU), then the scorers. An engine that restarts twice is
 given up and the others go on; its server log is kept with the run. Afterwards, with the
 artifacts downloaded and the day's `prices` file committed:
 

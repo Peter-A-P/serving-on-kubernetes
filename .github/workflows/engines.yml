@@ -103,13 +103,13 @@ jobs:
             --set server.weights.source=hub --set server.replicas=1 \
             --set "server.nodeSelector.karpenter\.sh/capacity-type=$CAPACITY"
           # Up to 50 minutes for EC2 to sell the node, as at open. A server that keeps crashing
-          # will not get better: four restarts and it is given up.
+          # will not get better: two restarts and it is given up.
           for _ in $(seq 300); do
             ready=$(kubectl -n ballast get deploy "eng-$ENGINE-server" -o jsonpath='{.status.readyReplicas}')
             [ "$ready" = 1 ] && break
             restarts=$(kubectl -n ballast get pods -l "app.kubernetes.io/name=eng-$ENGINE-server" \
               -o jsonpath='{.items[*].status.containerStatuses[0].restartCount}' | awk '{print $1}')
-            [ "${restarts:-0}" -ge 4 ] && break
+            [ "${restarts:-0}" -ge 2 ] && break
             # Triton's frontend stays up after its model has failed, so it never restarts.
             kubectl -n ballast logs "deploy/eng-$ENGINE-server" 2>/dev/null |
               grep -q "Failed to initialize Python stub" && break
