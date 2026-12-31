@@ -333,3 +333,26 @@ notice 1,200 s in. Needs the bootstrap's FIS permission (section 1, applied 2026
 later). Each run lands in the results bucket under `reclaim/<run id>/<arm>/` and in the run's
 artifacts; `ballast reclaim summary <dir>` prints its recovery. What is measured and why is in
 docs/reclaim.md.
+
+## 11. The results site (not deployed yet)
+
+Two static pages with no backend, separate from everything above: no AWS session is needed.
+`ballast site` fills every number from the README's tables and `results/`, and
+`.github/workflows/site.yml` uploads the result on a push to `main` that changes any of them,
+once the repository variable `SITE` is `on`. Until then it skips. To look at it locally:
+
+```
+uv run ballast site
+python -m http.server 8618 -d site/out
+```
+
+To put it on serving.peterparker.ca, once:
+
+1. Create an Azure Static Web App, `serving-peterparker-ca` in `rg-portfolio-2`, on the Free
+   plan, with no deployment source.
+2. Pass its deployment token from the Azure CLI straight into the repository secret
+   `AZURE_STATIC_WEB_APPS_API_TOKEN`, never on screen or in a file.
+3. Set the repository variable `SITE` to `on` and run the `website` workflow.
+4. At Cloudflare, add the CNAME `serving` to the app's own hostname as **DNS only**: a proxied
+   record hides the target, and Azure can then neither validate it nor issue the certificate.
+5. Add the hostname `serving.peterparker.ca` to the app.

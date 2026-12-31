@@ -1,6 +1,7 @@
 # Plan: Same Answers, One Server Left On
 
-**Written:** 2026-11-07, before the first line of code. **Status:** plan only, nothing built.
+**Written:** 2026-11-07, before the first line of code. **Status (2026-12-30):** built and measured;
+the results are in the README, and what is left is in CLAUDE.md.
 **Build:** four weeks of evenings and weekends plus one of slack, after a week-zero of
 paperwork that costs nothing; the weeks in section 6 are relative, not dated, and start when
 the plan is approved. **Package:** `ballast`. **Repository:** `serving-on-kubernetes`.

@@ -45,7 +45,13 @@ starts with the whole picture.
 
 **Next, in order:**
 
-1. Minutes from `terraform apply` to the first correct answer; the results site; `v0.1.0`.
+1. Put the results site on serving.peterparker.ca (docs/deploy.md section 11): built and tested,
+   not deployed. It needs the Azure app, the token secret, the DNS record and `SITE` set to `on`.
+2. Minutes from `terraform apply` to the first correct answer (a paid session); `v0.1.0`.
+
+**The results site:** `ballast site` writes `site/out` from `site/`, the README's tables and
+`results/replays/`. A number is never typed into a page: the build refuses a token with no value
+and a value no page uses. The diagrams' source is outside this repository; the SVGs are committed.
 
 **Spend:** US$94.49 tagged as of 2026-12-30 04:49 UTC, which does not yet show the session of that
 day, estimated at US$6 to 7 (Cost Explorer lags about a day). Cap US$140, enforced by `session open`. Check with
