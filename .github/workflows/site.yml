@@ -1,0 +1,48 @@
+name: website
+
+# The site for serving.peterparker.ca (docs/deploy.md section 11), built from site/, the README's
+# tables and results/ by `ballast site`, and uploaded to Azure Static Web Apps on every push to
+# main that changes any of them. The upload token is the repository secret
+# AZURE_STATIC_WEB_APPS_API_TOKEN, never a file here.
+#
+# Runs only while the repository variable SITE is on; otherwise it skips.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - ballast/**
+      - results/**
+      - README.md
+      - docs/architecture.md
+      - docs/architecture/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.SITE == 'on' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: uv sync --frozen
+      - run: uv run pytest tests/test_site.py
+      - run: uv run ballast site
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: site/out
+          skip_app_build: true
