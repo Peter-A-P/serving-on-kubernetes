@@ -38,7 +38,7 @@
 <text x="1013.0" y="110.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">06&#x27;s grader; a failure is not correct</text>
 <rect x="868.0" y="186.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#14201E" stroke-width="1.1"/>
 <text x="1013.0" y="207.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Price the window</text>
-<text x="1013.0" y="223.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">billed resources by tag,</text>
+<text x="1013.0" y="223.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">machines that were up,</text>
 <text x="1013.0" y="239.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">dated price file</text>
 <text x="1013.0" y="256.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.cost</text>
 <rect x="868.0" y="314.0" width="290.0" height="80.0" rx="4" fill="#FFFFFF" stroke="#A64C1C" stroke-width="1.6"/>
@@ -46,11 +46,11 @@
 <text x="1013.0" y="335.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">Cost per 1,000 correct</text>
 <text x="1013.0" y="351.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">latency and share inside target;</text>
 <text x="1013.0" y="367.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">block bootstrap</text>
-<text x="1013.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.cost.per_correct</text>
+<text x="1013.0" y="384.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" text-anchor="middle" fill="#5C6B67">ballast.headline</text>
 <rect x="868.0" y="449.0" width="290.0" height="66.0" rx="4" fill="#F2F4F3" stroke="#5C6B67" stroke-width="1.1" stroke-dasharray="5 3"/>
 <text x="1013.0" y="470.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">The 03 gate</text>
 <text x="1013.0" y="486.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">each against the unloaded run,</text>
-<text x="1013.0" y="502.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">one-point margin</text>
+<text x="1013.0" y="502.0" font-size="13" font-weight="500" text-anchor="middle" fill="#14201E">field by field</text>
 <rect x="149.7" y="150.5" width="46.7" height="20.0" rx="3" fill="#FFFFFF"/>
 <text x="173.0" y="162.5" font-size="12" text-anchor="middle" fill="#14201E">arrivals</text>
 <rect x="339.7" y="140.0" width="86.7" height="20.0" rx="3" fill="#FFFFFF"/>

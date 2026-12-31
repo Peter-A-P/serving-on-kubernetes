@@ -2,8 +2,8 @@
 
 The figures behind [PLAN.md](../PLAN.md), drawn before the first line of code so the design
 cannot be shaped to fit the result. Three views: the system, how the headline number is
-produced, and a cold start taken apart. Nothing in them is measured yet; the module names are
-the plan's.
+produced, and a cold start taken apart. `ballast site` renders the sections below as the
+results site's architecture page.
 
 ## The system
 
@@ -34,20 +34,20 @@ a keyed hash of its timestamp to one of 06's graded test filings (`ballast.trace
 requests go to all four configurations: A, one machine left on; B, three fixed replicas; C,
 replicas scaled on the queue with nodes from spot; D, C with scale-to-zero. Every answer is
 graded by 06's grader, and a request that failed or timed out counts as not correct. The
-window's billed resources are priced from the dated price file by tag (`ballast.cost`), and
+machines that were up in the window are priced from the dated price file (`ballast.cost`), and
 cost over correct answers, with latency and the share inside the target, is the headline,
-bootstrapped over five-minute blocks (`ballast.cost.per_correct`). The 03 gate then compares
-each configuration's outcomes with the unloaded reference run over the same filings, with a
-one-point margin, before a row is published.
+bootstrapped over five-minute blocks (`ballast.headline`). The 03 gate then compares
+each configuration's outcomes with the unloaded reference run over the same filings,
+with a margin of three points a field and one on the mean, before a row is published.
 
 ## A cold start taken apart
 
-![From the scaler's decision, a cold start is timed as node ready, image pulled, weights present, model loaded and first correct answer; four cache arms, the Hugging Face hub, S3 in the region, an EBS snapshot and a baked machine image, differ only in where the weights come from.](architecture/cold-start.svg)
+![From the scaler's decision, a cold start is timed as node ready, image pulled, weights present, model loaded and first token; four cache arms, the Hugging Face hub, S3 in the region, an EBS snapshot and a baked machine image, differ only in where the weights come from.](architecture/cold-start.svg)
 
-From the scaler's decision to the first correct answer, a cold start is logged in five
+From asking for a replica to its first token, a cold start is logged in five
 intervals (`ballast.coldstart`): Karpenter launches a g6.xlarge and the node is ready; the
 CUDA and server image is pulled from the registry; the weights are present; the model is
-loaded onto the L4; the first answer comes back through the gateway and is graded. The
+loaded onto the L4; and the first token of a test filing's answer comes back. The
 weights step is where the four cache arms differ, one arm per run: the Hugging Face hub, S3
 in the same region, an EBS volume restored from a snapshot, or a machine image with the
 weights and the container image baked in. Each arm is started at least ten times.

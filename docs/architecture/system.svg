@@ -3,7 +3,7 @@
 <rect width="1186" height="792" fill="#FFFFFF"/>
 <text x="28" y="42" font-size="16" font-weight="700" fill="#14201E">The system: a cluster that exists only while it measures</text>
 <rect x="432.0" y="176.0" width="742.0" height="458.0" rx="8" fill="#F6F8F7" stroke="#D5DCD9" stroke-width="1"/>
-<text x="444.0" y="190.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-weight="600" letter-spacing="0.08em" fill="#5C6B67">AWS, CA-CENTRAL-1 (US-EAST-1 FALLBACK), TAGGED PROJECT=BALLAST</text>
+<text x="444.0" y="190.0" font-size="11" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-weight="600" letter-spacing="0.08em" fill="#5C6B67">AWS, US-EAST-1, TAGGED PROJECT=BALLAST</text>
 <path d="M 318.0 122.0 L 448.0 122.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
 <path d="M 593.0 162.0 L 593.0 314.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
 <path d="M 318.0 354.0 L 448.0 354.0" fill="none" stroke="#14201E" stroke-width="1.4" marker-end="url(#arrow)"/>
