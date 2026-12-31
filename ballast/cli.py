@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -738,6 +739,18 @@ def report_cmd(
         text = report.fill(text, "scorers", bench.table(runs))
         typer.echo(f"scorers: {results / 'scorers'}")
     readme.write_text(text, encoding="utf-8")
+
+
+@app.command("site")
+def site_cmd(repo: Path = typer.Option(Path("."), help="The repository's root")) -> None:
+    """Build the results site into site/out/ from the README's tables and results/."""
+    from ballast import site
+
+    commit = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+    ).stdout.strip()
+    built = dt.datetime.now(dt.UTC).date().isoformat()
+    typer.echo(str(site.build(repo, commit or "dev", built)))
 
 
 @app.command("extract-single")

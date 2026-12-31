@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it's built: Same Answers, One Server Left On</title>
+<meta name="description" content="How Same Answers, One Server Left On is put together, in three diagrams: the system, how the headline number is produced, and a cold start taken apart.">
+<link rel="canonical" href="https://serving.peterparker.ca/architecture.html">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v={{version}}">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="https://peterparker.ca"><span class="mono-mark" aria-hidden="true">P</span>Peter Parker</a>
+    <p class="top-nav"><a href="https://github.com/Peter-A-P/serving-on-kubernetes">Project 18: Same Answers, One Server Left On</a></p>
+  </div>
+</header>
+<nav class="tabs" aria-label="This site">
+  <div class="tabs-inner">
+    <a href="index.html">Overview</a>
+    <a href="index.html#try">Try it</a>
+    <a href="index.html#picture">The idea</a>
+    <a href="index.html#results">Does it pay?</a>
+    <a href="index.html#same">Same answers?</a>
+    <a href="index.html#rejected">What did not work</a>
+    <a href="index.html#limits">Limits</a>
+    <a href="architecture.html" aria-current="page">How it's built</a>
+  </div>
+</nav>
+<main>
+
+  <header class="hero">
+    <p class="eyebrow">Architecture</p>
+    <h1>How it's built</h1>
+    <p class="lead">
+      The cluster was built for each test and destroyed after it. These three diagrams show what stood while a test ran, how a replayed hour becomes one number, and where a new machine's minutes go. Select a diagram to open it full size.
+    </p>
+    <p class="hero-note"><a href="index.html">Back to the results</a></p>
+  </header>
+
+  {{architecture_sections}}
+  <p class="arch-back"><a href="index.html">Back to the results</a></p>
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <p>
+      The same diagrams are in the repository's docs/architecture.md, rendered from that file.
+      Source, methods and the full results: <a href="https://github.com/Peter-A-P/serving-on-kubernetes">github.com/Peter-A-P/serving-on-kubernetes</a>.
+    </p>
+    <ul>
+      <li>Type: Newsreader and Inter, SIL Open Font License, served from this host</li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

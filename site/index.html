@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same Answers, One Server Left On: what a correct answer costs when traffic is real</title>
+<meta name="description" content="Real traffic replayed against a small AI model, on a cluster that scales itself and on one machine left on. The cost of each correct answer, how long people wait, and whether the answers change under load.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Peter Parker">
+<meta property="og:url" content="https://serving.peterparker.ca/">
+<meta property="og:title" content="Same Answers, One Server Left On">
+<meta property="og:description" content="Real traffic replayed against a small AI model, on a cluster that scales itself and on one machine left on. The cost of each correct answer, how long people wait, and whether the answers change under load.">
+<meta property="og:image" content="https://serving.peterparker.ca/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Same answers, one server left on.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://serving.peterparker.ca/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v={{version}}">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="https://peterparker.ca"><span class="mono-mark" aria-hidden="true">P</span>Peter Parker</a>
+    <p class="top-nav"><a href="https://github.com/Peter-A-P/serving-on-kubernetes">Project 18: Same Answers, One Server Left On</a></p>
+  </div>
+</header>
+<nav class="tabs" aria-label="This site">
+  <div class="tabs-inner">
+    <a href="index.html" aria-current="page">Overview</a>
+    <a href="#try">Try it</a>
+    <a href="#picture">The idea</a>
+    <a href="#results">Does it pay?</a>
+    <a href="#same">Same answers?</a>
+    <a href="#rejected">What did not work</a>
+    <a href="#limits">Limits</a>
+    <a href="architecture.html">How it's built</a>
+  </div>
+</nav>
+<main>
+
+  <header class="hero">
+    <p class="eyebrow">Serving a small AI model under real traffic</p>
+    <h1>Should you run your own AI model on Kubernetes, or just <span class="hl">leave one server on?</span></h1>
+    <p class="lead">
+      Traffic comes in bursts, so a machine running an AI model is either idle and paid for or full and late. The usual
+      answer is Kubernetes: software that adds machines when a queue builds and drops them when it clears. This project
+      replayed a public recording of real traffic against both arrangements, marked every answer and divided the bill by
+      the right ones. <strong>One machine left on was cheaper at every level of traffic tested.</strong> In the busiest
+      hour <strong>neither was fast enough</strong> to put in front of a customer.
+    </p>
+    <p class="hero-cta"><a class="button" href="#try">Find the setup for your traffic</a></p>
+    <div class="hero-points">
+      <div class="point">
+        <span class="point-figure">{{ratio_busy}} times</span>
+        <span class="point-unit">the cost of a right answer, on the cluster</span>
+        <span class="point-label">US${{cost_c_busy}} per 1,000 right answers in the busiest hour, against US${{cost_a_busy}} on one machine. The gap was {{ratio_low}} times at a tenth of the traffic.</span>
+      </div>
+      <div class="point bad">
+        <span class="point-figure">{{inside_a_busy}} in time</span>
+        <span class="point-unit">on the one machine, in that same hour</span>
+        <span class="point-label">The target was 4.95 seconds. The cluster managed {{inside_c_busy}}, and three machines always on {{inside_b_busy}}.</span>
+      </div>
+      <div class="point violet">
+        <span class="point-figure">{{cold_baked_minutes}} minutes</span>
+        <span class="point-unit">to start one more machine, at best</span>
+        <span class="point-label">It took {{cold_hub_minutes}} with nothing prepared. A burst can be over before the help arrives.</span>
+      </div>
+      <div class="point good">
+        <span class="point-figure">{{same_64}} identical</span>
+        <span class="point-unit">answers with 64 requests in progress</span>
+        <span class="point-label">Compared letter by letter with the same requests sent one at a time.</span>
+      </div>
+    </div>
+    <p class="hero-note">
+      {{requests}} requests over {{hours}} replayed hours, on rented Amazon machines that no longer exist. Every number here
+      comes from the tables in <a href="https://github.com/Peter-A-P/serving-on-kubernetes">the public repository</a>.
+      <a href="architecture.html">See how it's built</a>, in three diagrams.
+    </p>
+  </header>
+
+  <nav class="toc" aria-label="On this page">
+    <p class="eyebrow">On this page</p>
+    <ol>
+      <li><a href="#try">How long can your users wait?</a></li>
+      <li><a href="#picture">The whole idea in one picture</a></li>
+      <li><a href="#traffic">What does real traffic look like?</a></li>
+      <li><a href="#results">Does the cluster ever pay for itself?</a></li>
+      <li><a href="#bill">Where does the money go?</a></li>
+      <li><a href="#coldstart">Why not add a machine when it gets busy?</a></li>
+      <li><a href="#reclaim">What happens when a cheap machine is taken away?</a></li>
+      <li><a href="#same">Do the answers change when it is busy?</a></li>
+      <li><a href="#engines">Would different software fix the wait?</a></li>
+      <li><a href="#scorers">Does every model need a GPU?</a></li>
+      <li><a href="#rejected">What did not work</a></li>
+      <li><a href="#limits">What this does not do</a></li>
+      <li><a href="#engineering">How it is engineered</a></li>
+      <li><a href="#built">How this was built</a></li>
+    </ol>
+  </nav>
+
+  <noscript>
+    <p class="warning">
+      The charts on this page are drawn in the browser, so they need JavaScript. The words work without it, and every
+      number is also in the repository's README as a table.
+    </p>
+  </noscript>
+  <p class="warning" id="failure" hidden></p>
+
+  <section class="section" id="try">
+    <h2>How long can your users wait?</h2>
+    <p class="section-lead">
+      Pick how busy you are and how long a person will wait for the whole answer. The chart shows how many requests each
+      setup finished in that time, from the measured runs.
+    </p>
+    <div class="controls">
+      <div class="control">
+        <label for="level">How busy
+          <span class="hint">average over the replayed hour</span>
+        </label>
+        <select id="level">
+          <option value="0">{{rate_busy}} a second: the busiest hour</option>
+          <option value="1">{{rate_mid}} a second: the same hour, a third of the traffic</option>
+          <option value="2">{{rate_low}} a second: the same hour, a tenth</option>
+          <option value="3">{{rate_ramp}} a second: an hour when traffic climbs</option>
+          <option value="4">{{rate_quiet}} a second: a quiet hour</option>
+        </select>
+      </div>
+      <div class="control">
+        <label for="wait">Longest wait: <output id="wait-value" for="wait">4.95 seconds</output>
+          <span class="hint">4.95 seconds is this project's target</span>
+        </label>
+        <input type="range" id="wait" min="0" max="19" step="1" value="4">
+      </div>
+    </div>
+    <figure class="chart-figure">
+      <p class="answer" id="try-answer" aria-live="polite"></p>
+      <div id="try-chart" class="chart"></div>
+      <p class="readout" id="try-readout"></p>
+      <div class="legend" id="try-legend"></div>
+      <figcaption>
+        Share of requests finished within the wait you chose. The thin line through each bar is the 95% interval. A setup
+        counts as fast enough at 95 in 100, judged on the bar and not on its interval. Not every setup was run at every level.
+      </figcaption>
+      <details class="disclose numbers" id="try-numbers"></details>
+    </figure>
+  </section>
+
+  <div class="part">
+    <p class="eyebrow">How it works</p>
+    <h2 class="part-title">Real arrival times, work with known answers, and the actual bill</h2>
+    <p class="lead">
+      Each part starts in plain language. The detail for someone who does this for a living is folded away under
+      <strong>For the technical reader</strong>.
+    </p>
+  </div>
+
+  <section class="section" id="picture">
+    <h2>The whole idea in one picture</h2>
+    <p class="section-lead">
+      Most speed tests send a steady stream of requests to one server and report how much text comes out. That says little
+      about what an hour of real use costs, or whether the text was right.
+    </p>
+    <ol class="pipeline steps-5">
+      <li><span class="step">1</span><strong>Record</strong><span>Take the arrival times from Microsoft's public recording of its AI service.</span></li>
+      <li><span class="step">2</span><strong>Thin</strong><span>Keep a random 3 requests in 100, so the hour fits a few machines.</span></li>
+      <li><span class="step">3</span><strong>Replay</strong><span>Send real work at those times to each setup, without waiting for a slow one.</span></li>
+      <li class="key"><span class="step">4</span><strong>Mark</strong><span>Check every answer. A failed request is a wrong answer.</span></li>
+      <li><span class="step">5</span><strong>Divide</strong><span>Divide what the machines cost that hour by the right answers.</span></li>
+    </ol>
+    <div class="verdict">
+      <p><strong>A setup cannot look cheap by failing.</strong> If it drops requests or answers them badly, it has fewer
+      right answers to divide the bill by, and each one costs more.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: the model, the machines and the four setups</summary>
+      <p>The model is a 2-billion-parameter extractor fine-tuned in an earlier project. It reads a passage of a company's
+      filing and returns fifteen fields. The 705 test filings have known values, and an answer is right only when all fifteen
+      fields are. It runs under vLLM 0.30.0 on Amazon g6.xlarge machines, each with one NVIDIA L4, in us-east-1.</p>
+      <ul>
+        <li><strong>One machine left on:</strong> one on-demand g6.xlarge and nothing else.</li>
+        <li><strong>Three machines always on:</strong> three copies of the server in a Kubernetes cluster.</li>
+        <li><strong>Cluster that scales itself:</strong> one to three copies, added on the number of requests vLLM is
+        working on (KEDA), with machines bought as needed, cheap spot ones first (Karpenter).</li>
+        <li><strong>Cluster that scales to zero:</strong> the same, allowed to drop to no machines at all.</li>
+      </ul>
+      <p>The 4.95-second target is the 99th-percentile time of the commercial API that this small model was built to
+      replace. Retries are off, so a failure is seen and counted.</p>
+    </details>
+  </section>
+
+  <section class="section" id="traffic">
+    <h2>What does real traffic look like?</h2>
+    <p class="section-lead">
+      The recording covers a week of a coding assistant's requests in May 2024. Its quietest hour averages 2.5 requests a
+      second and its busiest 83.6. Three hours were picked by a fixed rule before anything was measured: the busiest, one
+      where traffic climbs, and a quiet one.
+    </p>
+    <figure class="chart-figure">
+      <div id="arrivals-chart" class="chart"></div>
+      <p class="readout" id="arrivals-readout"></p>
+      <figcaption>Requests sent in each minute, after thinning to 3 in 100. All three hours share one scale, which is why the quiet hour looks nearly empty.</figcaption>
+      <details class="disclose numbers" id="arrivals-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>Time was never sped up.</strong> An hour of traffic took an hour to replay, so a machine that needs
+      several minutes to start is as late here as it would be in production.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: what thinning keeps and what it loses</summary>
+      <p>Each arrival is kept with probability p by a keyed hash, so the same requests are sent to every setup. The
+      minute-to-minute shape survives. The clumps inside a second do not: thinning breaks them apart, which makes the
+      replay gentler than the original at that scale. The recording holds no text, so each arrival is matched to one of
+      the graded filings by another keyed hash.</p>
+      <p>Source: the Azure LLM inference trace 2024 (code), Microsoft AzurePublicDataset, CC BY 4.0.</p>
+    </details>
+  </section>
+
+  <section class="section" id="results">
+    <h2>Does the cluster ever pay for itself?</h2>
+    <p class="section-lead">
+      The plan expected a crossing: below some level of traffic one machine wins, above it the cluster does. The busiest
+      hour was replayed at three levels to find it.
+    </p>
+    <figure class="chart-figure">
+      <div id="even-chart" class="chart"></div>
+      <p class="readout" id="even-readout"></p>
+      <div class="legend" id="even-legend"></div>
+      <figcaption>Cost of 1,000 right answers as traffic grows. Both lines fall, because a busier machine spreads its cost over more answers. They never meet. Equal steps along the bottom multiply the traffic by the same amount.</figcaption>
+      <details class="disclose numbers" id="even-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>No crossing was found between {{rate_low}} and {{rate_busy}} requests a second.</strong> The cluster cost
+      {{ratio_low}} times as much per right answer at the lowest level, {{ratio_mid}} times in the middle and
+      {{ratio_busy}} times at the highest. Nothing is claimed above that.</p>
+    </div>
+    <h3>The busiest hour, all four setups</h3>
+    <div class="table-wrap">
+      <table class="tight">
+        <caption>US dollars at the prices Amazon charged on the day, with 95% intervals in brackets. "95 in 100 within" is the time by which 95% of requests had finished. The last column is a separate quality check that compares each setup's answers with the unhurried ones.</caption>
+        <thead><tr><th>Setup</th><th class="num">US$ per 1,000 right</th><th class="num">Right</th><th class="num">Half within, s</th><th class="num">95 in 100 within, s</th><th class="num">In 4.95 s</th><th class="num">Failed</th><th>Quality check</th></tr></thead>
+        <tbody>
+          {{headline_rows}}
+        </tbody>
+      </table>
+    </div>
+    <div class="assumption">
+      <p><strong>The cheapest setup is too slow for the busiest hour.</strong> There, one machine answered {{inside_a_busy}} of
+      requests in time. Three machines reached {{inside_b_busy}}, for US${{cost_b_busy}} per 1,000. At a tenth of the traffic
+      the one machine reached {{inside_a_low}} and the cluster {{inside_c_low}}. {{correct_a_busy}} right may also look
+      low: the marking is strict, and one wrong field in fifteen fails the answer.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: the intervals and the quality check</summary>
+      <p>Intervals come from a block bootstrap over five-minute windows, because requests close together share a queue.
+      The hour's bill is held fixed, so they do not carry how much it moves between runs. The busiest hour was run twice
+      for the one machine and the self-scaling cluster, and once for the others.</p>
+      <p>The quality check is an earlier project, <a href="https://github.com/Peter-A-P/ai-release-gate">AI Release
+      Gate</a>. A setup passes when each of the fifteen fields is no more than three points worse than the unhurried run and
+      the average field no more than one. The cluster that scales to zero was rejected in all three hours, because its
+      failed requests count as wrong.</p>
+    </details>
+  </section>
+
+  <section class="section" id="bill">
+    <h2>Where does the money go?</h2>
+    <p class="section-lead">
+      A cluster needs machines that run the cluster. Amazon also charges a fee for managing it. Both are due before the
+      first request arrives.
+    </p>
+    <figure class="chart-figure">
+      <div id="bill-chart" class="chart"></div>
+      <p class="readout" id="bill-readout"></p>
+      <div class="legend" id="bill-legend"></div>
+      <figcaption>The bill for the busiest hour in US dollars, averaged where a setup ran twice. Most of the difference is GPU machines, the ones with the graphics card the model needs.</figcaption>
+      <details class="disclose numbers" id="bill-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>The cluster costs US${{fixed}} an hour before it serves anyone.</strong> At the lowest traffic it ran a
+      single cheap machine all hour, which saved US${{spot_saved}} on the GPU: about half of what running the cluster cost.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: how an hour is priced</summary>
+      <p>A ledger records every node and server pod every 15 seconds. Each machine is billed for its seconds inside the
+      hour, at the on-demand price or the spot price in its own zone, read from Amazon that day. The cluster setups also
+      pay for two t3.large system nodes, the EKS control plane, disks and public addresses. A team that already runs a
+      cluster for other work has paid that fixed part. It has not paid for the GPU hours.</p>
+      <p>Left out: tax, storage kept between sessions, data transfer and anyone's time.</p>
+    </details>
+  </section>
+
+  <section class="section" id="coldstart">
+    <h2>Why not add a machine when it gets busy?</h2>
+    <p class="section-lead">
+      That is what the cluster does, and it takes minutes. The new machine has to start, download the serving software,
+      get a 10 GB model and load it onto the graphics card. Four places to keep the model were timed, ten starts each.
+    </p>
+    <figure class="chart-figure">
+      <div id="cold-chart" class="chart"></div>
+      <p class="readout" id="cold-readout"></p>
+      <div class="legend" id="cold-legend"></div>
+      <figcaption>Minutes from asking for a machine to its first word. Each stage is a median, and medians do not add up exactly, so a bar can end short of the total printed beside it. The wait for Amazon to have a machine to rent is left out.</figcaption>
+      <details class="disclose numbers" id="cold-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>Packing the model and its software into the machine's image halves the wait,</strong> from {{cold_hub}} to
+      {{cold_baked}} seconds. That is still about {{cold_baked_minutes}} minutes, and most of what remains is loading the model.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: what each stage covers</summary>
+      <p>{{cold_starts}} starts, none failed. The 95% interval for the packed image is {{cold_baked_range}} seconds. The
+      machine stage runs from the launch Amazon accepted to the pod being scheduled. The model arrives from the Hugging Face
+      hub, from S3 in the same region, from a disk restored from a snapshot, or already in the image. Loading runs from the
+      server's start until it reports ready, and includes vLLM's own warm-up.</p>
+    </details>
+  </section>
+
+  <section class="section" id="reclaim">
+    <h2>What happens when a cheap machine is taken away?</h2>
+    <p class="section-lead">
+      Amazon sells spare machines at a discount and can take one back with two minutes' notice. This test took one away on
+      purpose, 20 minutes into an hour, and counted the requests lost in the next 15 minutes.
+    </p>
+    <figure class="chart-figure">
+      <div id="reclaim-chart" class="chart"></div>
+      <p class="readout" id="reclaim-readout"></p>
+      <figcaption>Requests lost after the machine was taken. The early warning starts a replacement as soon as notice is given. The spare is a second machine, always on and never sold back. Two reclaims for each setup.</figcaption>
+      <details class="disclose numbers" id="reclaim-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>Pay for the spare.</strong> With no protection {{lost_none_count}} requests failed. The early warning alone
+      still lost {{lost_handler}}, because a replacement takes longer to start than the notice lasts. One spare machine cut the
+      loss to {{lost_spare_count}}, and the two together to {{lost_both}}.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: what counted as a reclaim</summary>
+      <p>The interruption came from Amazon's fault injection service, sent to the oldest ready spot node, in an order fixed
+      in advance. The early warning is Karpenter's interruption queue. Runs where no spot node was up, or where the setup was
+      not the one it claimed to be, are not counted, and each is listed in the repository. The intervals treat requests as
+      independent, so they are too narrow.</p>
+    </details>
+  </section>
+
+  <section class="section" id="same">
+    <h2>Do the answers change when it is busy?</h2>
+    <p class="section-lead">
+      A busy server works on many requests at once, and that changes the order of its arithmetic. Tiny rounding differences
+      can then tip the model towards a different word. All 705 filings were sent one at a time, then with 8, 32 and 64 in
+      progress, and the answers compared letter by letter.
+    </p>
+    <figure class="chart-figure">
+      <div id="same-chart" class="chart"></div>
+      <p class="readout" id="same-readout"></p>
+      <div class="legend" id="same-legend"></div>
+      <figcaption>Share of answers identical to the one-at-a-time run. The scale starts at 97% so the differences can be seen. "At once" is how many requests were in progress.</figcaption>
+      <details class="disclose numbers" id="same-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>Almost never, and the marks barely move.</strong> With 64 requests in progress {{same_64}} of answers were
+      identical, and the share marked fully right moved by about a tenth of a point. Under the replayed traffic the self-scaling cluster also gave
+      {{same_replay}} identical answers.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: the repeatable mode</summary>
+      <p>vLLM has a batch-invariant mode meant to give the same output whatever else is in the batch. Here it matched its
+      own one-at-a-time run on {{same_invariant_low}} to {{same_invariant_high}} of answers and was slower at every level.
+      One caution: the records show that the setting was requested, and only the lost speed suggests that the server used it.
+      The interval on the {{same_64}} is {{same_64_range}}. Temperature is zero throughout.</p>
+    </details>
+  </section>
+
+  <section class="section" id="engines">
+    <h2>Would different software fix the wait?</h2>
+    <p class="section-lead">
+      The program that runs the model is called an engine. Three were given the same model, the same work and the same
+      graphics card, with 1 to 64 requests in progress.
+    </p>
+    <figure class="chart-figure">
+      <div id="engines-chart" class="chart"></div>
+      <p class="readout" id="engines-readout"></p>
+      <div class="legend" id="engines-legend"></div>
+      <figcaption>Share of requests answered within 4.95 seconds. With one request at a time all three are quick enough. From four at once, none is.</figcaption>
+      <details class="disclose numbers" id="engines-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>No.</strong> The two alternatives ran at {{engine_slowest}} to {{engine_fastest}} times vLLM's speed, and none
+      of the three answered more than {{engine_many}} of requests in time from four at once.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: why two at once looks so different</summary>
+      <p>With two in progress an answer takes almost exactly the target, so a small difference in speed moves many answers
+      across the line: {{two_vllm}} in time for vLLM, {{two_triton}} for Triton and {{two_tensorrt_llm}} for TensorRT-LLM.
+      Triton's image carries a newer vLLM than the first engine, so its small lead cannot be credited to Triton alone. Each
+      engine was run once, on one machine, on one day.</p>
+    </details>
+  </section>
+
+  <section class="section" id="scorers">
+    <h2>Does every model need a GPU?</h2>
+    <p class="section-lead">
+      Two fraud models from earlier projects work differently. They are made of decision trees and score a payment in well
+      under a millisecond. Each was run on an ordinary processor and on the graphics card, with one payment per call and
+      then with thousands.
+    </p>
+    <div class="two-col">
+      <figure class="chart-figure"><div id="card-chart" class="chart"></div></figure>
+      <figure class="chart-figure"><div id="transfer-chart" class="chart"></div></figure>
+    </div>
+    <figure class="chart-figure">
+      <p class="readout" id="scorers-readout"></p>
+      <div class="legend" id="scorers-legend"></div>
+      <figcaption>Cost of a million scores as more are sent in one call. Both scales multiply at each step. The lines cross between 64 and 1,024 per call.</figcaption>
+      <details class="disclose numbers" id="scorers-numbers"></details>
+    </figure>
+    <div class="verdict">
+      <p><strong>Not for one decision at a time.</strong> There the graphics card costs {{gpu_dearer_card}} times as much per
+      score for the card model and {{gpu_dearer_transfer}} times for the transfer model. With 1,024 in a call it is
+      {{gpu_cheaper_card}} times cheaper for the first and {{gpu_cheaper_transfer}} times for the second.</p>
+    </div>
+    <details class="disclose">
+      <summary>For the technical reader: what was compared</summary>
+      <p>The ordinary processor is a t3.large running ONNX Runtime in process. The card is an L4 in a g6.xlarge, behind
+      Triton's FIL backend, so its times include a network call on the same machine. One caller sends one call at a time. The
+      inputs are drawn by seed from each model's own split points and are not real transactions. Prices are for the whole
+      machine, kept busy.</p>
+    </details>
+  </section>
+
+  <section class="section" id="rejected">
+    <h2>What did not work</h2>
+    <p class="section-lead">Four ideas were tried and measured, and the numbers went against each of them.</p>
+    <div class="cards two">
+      <article class="card-note"><h3>Scaling to save money</h3><p>One graphics card was never too full to answer, only too slow. Extra machines made answers quicker without making more of them, so they raised the bill and left the count where it was.</p></article>
+      <article class="card-note"><h3>Switching everything off when idle</h3><p>In the quiet hour it cost US${{zero_hour}} against US${{cluster_quiet_hour}} and lost {{zero_failed}} of {{zero_sent}} requests, all sent while the first machine was starting.</p></article>
+      <article class="card-note"><h3>Reading the model straight off a restored disk</h3><p>It was meant to skip the download. Each block was fetched from storage the first time it was read, and the start took about three times as long as with no copy at all. Reading the disk once in parallel fixed it.</p></article>
+      <article class="card-note"><h3>The setting for identical answers</h3><p>It slowed the server and still did not make every answer identical.</p></article>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <h2>What this does not do</h2>
+    <p class="section-lead">The result is about one small model on one kind of machine.</p>
+    <ul class="checks">
+      <li><strong>It does not say clusters are a waste.</strong> A team that already runs one has paid its fixed cost, and a cluster does more than save money.</li>
+      <li><strong>It says nothing above {{rate_busy}} requests a second.</strong> One machine must run out somewhere, and that point was not reached.</li>
+      <li><strong>It is a few hours of one recording.</strong> Most setups ran once per hour tested, in one Amazon region, in December 2026.</li>
+      <li><strong>The requests are filings.</strong> The recording gives only the times. What people really asked is not public.</li>
+      <li><strong>There is nothing live to call.</strong> The machines existed while a test ran and were destroyed after it.</li>
+    </ul>
+  </section>
+
+  <section class="section" id="engineering">
+    <h2>How it is engineered</h2>
+    <p class="section-lead">
+      Renting GPU machines by the hour makes a forgotten one expensive, so most of the care went into making that hard to do.
+    </p>
+    <div class="headline">
+      <div class="stat"><span class="figure">{{tests}}</span><span class="caption">automated tests, including one that fails if a rented machine is left behind</span></div>
+      <div class="stat"><span class="figure">{{code_lines}}</span><span class="caption">lines of typed Python, checked and linted on every push</span></div>
+      <div class="stat"><span class="figure">1</span><span class="caption">command to rebuild every table from the saved results, and one more to build this page from those tables</span></div>
+    </div>
+    <ul class="chips" aria-label="Tools and techniques">
+      <li>Kubernetes (Amazon EKS)</li><li>Karpenter</li><li>KEDA</li><li>Terraform</li><li>Helm</li><li>vLLM</li><li>Triton</li><li>TensorRT-LLM</li><li>ONNX Runtime</li><li>Prometheus</li><li>GitHub Actions</li><li>Python</li><li>Open-loop load testing</li><li>Block bootstrap</li>
+    </ul>
+    <details class="disclose">
+      <summary>For the technical reader: the choices that are easy to get wrong</summary>
+      <ul>
+        <li><strong>The client never waits for the server.</strong> A client that sends the next request when the last one returns slows down with a slow server and hides the queue.</li>
+        <li><strong>No cluster outlives its session.</strong> Each opens with a lock that expires. Closing it destroys everything and then asks Amazon what is left. An hourly job destroys anything with no lock.</li>
+        <li><strong>The budget is in the code.</strong> A session will not open if it could take the project past its cap.</li>
+        <li><strong>Settings were frozen first.</strong> The scaling rules were tuned on other hours, then sealed, as were the three test hours.</li>
+        <li><strong>No long-lived cloud keys.</strong> Jobs get a short-lived role from GitHub's identity token.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="section" id="built">
+    <h2>How this was built</h2>
+    <p>
+      I designed this project and made the calls in it: what to measure, what to compare it with, and what would count
+      against the idea. I wrote the plan before the first line of code. It names one machine left on as the thing to beat, and
+      it says in advance which result would mean that machine wins. That is the result that came back. The project had a
+      different name then, one that promised a tenth of the servers. The measurements did not support it, so I changed the name.
+    </p>
+    <p>
+      I used an AI coding assistant (Claude Code) for implementation and drafting, which is now standard practice in software,
+      data science and machine learning work. Every number on this page can be reproduced from
+      <a href="https://github.com/Peter-A-P/serving-on-kubernetes">the repository</a>.
+    </p>
+    <p>
+      The model comes from <a href="https://github.com/Peter-A-P/fraction-of-the-bill">Frontier Quality at a Fraction of the
+      Bill</a>, and every request passes through the gateway from
+      <a href="https://github.com/Peter-A-P/compliant-ai-gateway">Inside the Boundary, On the Record</a>.
+    </p>
+    <details class="disclose">
+      <summary>Glossary</summary>
+      <dl class="glossary">
+        <dt>95% interval</dt><dd>The range the true value plausibly sits in, given how much the measurements varied.</dd>
+        <dt>Cluster</dt><dd>A group of machines managed as one.</dd>
+        <dt>Cold start</dt><dd>Everything that happens between asking for a new machine and its first answer.</dd>
+        <dt>Engine</dt><dd>The program that loads an AI model and answers requests with it.</dd>
+        <dt>GPU</dt><dd>A graphics card. AI models run on one because it does many small sums at once.</dd>
+        <dt>Kubernetes</dt><dd>Software that runs programs across a cluster, restarts them and adds or removes copies.</dd>
+        <dt>On demand</dt><dd>Renting a machine at the full price, with no risk of it being taken back.</dd>
+        <dt>Replica</dt><dd>One running copy of the model server.</dd>
+        <dt>Scale to zero</dt><dd>Switching every copy off when nobody is asking.</dd>
+        <dt>Spot machine</dt><dd>A spare machine rented at a discount, which Amazon can take back at two minutes' notice.</dd>
+        <dt>Thinning</dt><dd>Keeping a random share of the recorded requests so that the traffic fits the machines.</dd>
+      </dl>
+    </details>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <p>
+      Source, methods and the full results:
+      <a href="https://github.com/Peter-A-P/serving-on-kubernetes">github.com/Peter-A-P/serving-on-kubernetes</a>.
+    </p>
+    <ul>
+      <li>Data: arrival times from Microsoft's Azure LLM inference trace 2024, CC BY 4.0; SEC filings</li>
+      <li>Type: Newsreader and Inter, SIL Open Font License, served from this host</li>
+      <li>Built {{built}}</li>
+    </ul>
+  </div>
+</footer>
+<script src="app.js?v={{version}}"></script>
+</body>
+</html>
